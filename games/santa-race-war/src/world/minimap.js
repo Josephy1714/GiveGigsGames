@@ -236,7 +236,7 @@ export class MinimapRenderer {
         let trackAngle = 0;
         if (this._trackPoints[0]?.tangent) {
           const tg = this._trackPoints[0].tangent;
-          trackAngle = Math.atan2(-(tg.z || 0), tg.x || 1);
+          trackAngle = Math.atan2(-(tg.z ?? 0), tg.x ?? 0);
         } else if (p1) {
           const s1 = this.project(p1.x, p1.z);
           trackAngle = Math.atan2(s1.py - s0.py, s1.px - s0.px);
@@ -389,8 +389,8 @@ export class MinimapRenderer {
       if (!v || v.eliminated || !v.position) return;
       const { px, py } = this.project(v.position.x, v.position.z);
       const fwd = v.forward || { x: 0, z: 1 };
-      // Canvas Y is flipped relative to +Z
-      const angle = Math.atan2(fwd.x, -fwd.z) - Math.PI / 2;
+      // Canvas Y is flipped relative to +Z, and chevron tip points along local +X
+      const angle = Math.atan2(-(fwd.z || 0), fwd.x || 0);
       const isP2 = isP2Vehicle(v);
       const isP1 = Boolean(v.isPlayer && !isP2);
 

@@ -162,6 +162,10 @@ export function createOrnamentWarMode() {
         s.eliminated = false;
         s.finished = false;
         s.invulnTimer = 0;
+        s.frozenTimer = 0;
+        s.empTimer = 0;
+        s.spinOutTimer = 0;
+        s.shieldTimer = 0;
         s.kos = 0;
         s.hits = 0;
       }
@@ -179,8 +183,9 @@ export function createOrnamentWarMode() {
 
       for (const car of this.ctx.vehicles || []) {
         const s = getVehState(car);
-        if (!s) continue;
-        s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
+        if (s && typeof car?.step !== 'function') {
+          s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
+        }
       }
 
       stepBouncingPickups(
@@ -316,7 +321,9 @@ export function createOrnamentWarMode() {
     _checkWinCondition() {
       const vehicles = (this.ctx?.vehicles || []).map(getVehState).filter(Boolean);
       const active = vehicles.filter((v) => !v.eliminated);
-      if ((vehicles.length >= 2 && active.length <= 1) || this.timeRemaining <= 0) {
+      const players = vehicles.filter((v) => v.isPlayer);
+      const allPlayersOut = players.length > 0 && players.every((v) => v.eliminated);
+      if ((vehicles.length >= 2 && active.length <= 1) || allPlayersOut || this.timeRemaining <= 0) {
         this.finished = true;
         this.ctx.finished = true;
         if (active.length === 1) {
@@ -352,7 +359,7 @@ export function createOrnamentWarMode() {
 
     getEndResult() {
       const standings = this.getScoreboard();
-      const player = standings.find((r) => r.isPlayer) || standings[0] || null;
+      const player = standings.find((r) => r.id === 'player') || standings.find((r) => r.isPlayer) || standings[0] || null;
       return {
         modeId: this.id,
         modeLabel: this.name,
@@ -413,6 +420,10 @@ export function createPresentRushMode() {
         s.eliminated = false;
         s.finished = false;
         s.invulnTimer = 0;
+        s.frozenTimer = 0;
+        s.empTimer = 0;
+        s.spinOutTimer = 0;
+        s.shieldTimer = 0;
         s.hits = 0;
         s.kos = 0;
       }
@@ -430,7 +441,9 @@ export function createPresentRushMode() {
 
       for (const car of this.ctx.vehicles || []) {
         const s = getVehState(car);
-        if (s) s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
+        if (s && typeof car?.step !== 'function') {
+          s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
+        }
       }
 
       if (!this.externalArenaPresents) {
@@ -586,7 +599,7 @@ export function createPresentRushMode() {
 
     getEndResult() {
       const standings = this.getScoreboard();
-      const player = standings.find((r) => r.isPlayer) || standings[0] || null;
+      const player = standings.find((r) => r.id === 'player') || standings.find((r) => r.isPlayer) || standings[0] || null;
       return {
         modeId: this.id,
         modeLabel: this.name,
@@ -651,6 +664,12 @@ export function createStarCrownMode() {
         s.eliminated = false;
         s.finished = false;
         s.invulnTimer = 0;
+        s.frozenTimer = 0;
+        s.empTimer = 0;
+        s.spinOutTimer = 0;
+        s.shieldTimer = 0;
+        s.hits = 0;
+        s.kos = 0;
         if (typeof car._preCrownBaseTopSpeed === 'number') {
           car.baseTopSpeed = car._preCrownBaseTopSpeed;
         }
@@ -724,7 +743,9 @@ export function createStarCrownMode() {
       this.crown.pickupCooldown = Math.max(0, this.crown.pickupCooldown - stepDt);
       for (const car of this.ctx.vehicles || []) {
         const s = getVehState(car);
-        if (s) s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
+        if (s && typeof car?.step !== 'function') {
+          s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
+        }
       }
 
       if (this.crown.holderId) {
@@ -886,7 +907,7 @@ export function createStarCrownMode() {
 
     getEndResult() {
       const standings = this.getScoreboard();
-      const player = standings.find((r) => r.isPlayer) || standings[0] || null;
+      const player = standings.find((r) => r.id === 'player') || standings.find((r) => r.isPlayer) || standings[0] || null;
       return {
         modeId: this.id,
         modeLabel: this.name,
@@ -930,6 +951,7 @@ export function createBlizzardDerbyMode() {
       this.stormRadius = BLIZZARD_INITIAL_RADIUS;
       this.stormPhase = 0;
       this.stormShrinkTimer = 0;
+      this._lastShrinkWarnPhase = -1;
       this.stormDps = ctx.stormDps ?? 25;
       this.eliminationOrder = [];
 
@@ -942,6 +964,11 @@ export function createBlizzardDerbyMode() {
         s.outsideStorm = false;
         s.eliminated = false;
         s.finished = false;
+        s.invulnTimer = 0;
+        s.frozenTimer = 0;
+        s.empTimer = 0;
+        s.spinOutTimer = 0;
+        s.shieldTimer = 0;
         s.kos = 0;
         s.hits = 0;
       }
@@ -958,7 +985,9 @@ export function createBlizzardDerbyMode() {
 
       for (const car of this.ctx.vehicles || []) {
         const s = getVehState(car);
-        if (s) s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
+        if (s && typeof car?.step !== 'function') {
+          s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
+        }
       }
 
       this.stormShrinkTimer += stepDt;
@@ -1087,7 +1116,9 @@ export function createBlizzardDerbyMode() {
     _checkWinCondition() {
       const vehicles = (this.ctx?.vehicles || []).map(getVehState).filter(Boolean);
       const active = vehicles.filter((v) => !v.eliminated);
-      if ((vehicles.length >= 2 && active.length <= 1) || (vehicles.length === 1 && active.length === 0)) {
+      const players = vehicles.filter((v) => v.isPlayer);
+      const allPlayersOut = players.length > 0 && players.every((v) => v.eliminated);
+      if ((vehicles.length >= 2 && active.length <= 1) || (vehicles.length === 1 && active.length === 0) || allPlayersOut) {
         this.finished = true;
         this.ctx.finished = true;
         if (active.length === 1) {
@@ -1127,7 +1158,7 @@ export function createBlizzardDerbyMode() {
 
     getEndResult() {
       const standings = this.getScoreboard();
-      const player = standings.find((r) => r.isPlayer) || standings[0] || null;
+      const player = standings.find((r) => r.id === 'player') || standings.find((r) => r.isPlayer) || standings[0] || null;
       return {
         modeId: this.id,
         modeLabel: this.name,

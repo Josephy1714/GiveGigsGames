@@ -85,7 +85,7 @@ export const QUALITY_PRESETS = Object.freeze({
 });
 
 /**
- * @returns {{ throttle: number, brake: number, steer: number, drift: boolean, nitro: boolean, stunt: boolean, itemPress: boolean, itemHold: boolean, rearView: boolean, cameraToggle: boolean, reset: boolean }}
+ * @returns {{ throttle: number, brake: number, steer: number, drift: boolean, nitro: boolean, stunt: boolean, itemPress: boolean, itemHold: boolean, itemDown: boolean, rearView: boolean, cameraToggle: boolean, reset: boolean }}
  */
 export function createVehicleInput() {
   return {
@@ -97,6 +97,7 @@ export function createVehicleInput() {
     stunt: false,
     itemPress: false,
     itemHold: false,
+    itemDown: false,
     rearView: false,
     cameraToggle: false,
     reset: false,
@@ -221,6 +222,8 @@ export function createDefaultSaveData() {
     selectedCar: 'sleigh-runner-90',
     selectedDriver: 'nick-prime',
     unlockedCars: ['sleigh-runner-90'],
+    unlockedCosmetics: [],
+    exploreDiscovered: [],
     unlockedDrivers: [
       'nick-prime',
       'jingle-spark',

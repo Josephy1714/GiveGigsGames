@@ -112,9 +112,20 @@ export function buildDriverMesh(scene, driverDef = {}) {
     return mat;
   };
 
+  const survivorId = driverDef.survivorClassId || null;
+  const isYeti = !survivorId && faction === FACTION_IDS.YETIS;
+  const isSanta = (survivorId === 'santa') || (!survivorId && faction === FACTION_IDS.SANTAS);
+  const isElf = (survivorId === 'elf') || (!survivorId && faction === FACTION_IDS.ELVES);
+  const isNutcracker = (survivorId === 'nutcracker') || (!survivorId && faction === FACTION_IDS.NUTCRACKERS);
+  const isReindeer = survivorId === 'reindeer';
+  const isSnowman = survivorId === 'snowman';
+  const isGingerbread = survivorId === 'gingerbread';
+  const isCandyCane = survivorId === 'candycane';
+  const isCarol = survivorId === 'carol';
+
   const primaryMat = trackMat(new PBRMaterial(`drvPrimary_${uid}`, scene));
-  primaryMat.albedoColor = hexToColor3(driverDef.primaryColor || driverDef.color || palette.primary);
-  primaryMat.metallic = faction === FACTION_IDS.NUTCRACKERS ? 0.35 : 0.12;
+  primaryMat.albedoColor = hexToColor3(driverDef.primaryColor || driverDef.suitColor || driverDef.color || palette.primary);
+  primaryMat.metallic = isNutcracker ? 0.35 : 0.12;
   primaryMat.roughness = 0.62;
 
   const secondaryMat = trackMat(new PBRMaterial(`drvSecondary_${uid}`, scene));
@@ -123,7 +134,7 @@ export function buildDriverMesh(scene, driverDef = {}) {
   secondaryMat.roughness = 0.72;
 
   const accentMat = trackMat(new PBRMaterial(`drvAccent_${uid}`, scene));
-  accentMat.albedoColor = hexToColor3(driverDef.accentColor || palette.accent);
+  accentMat.albedoColor = hexToColor3(driverDef.accentColor || driverDef.trimColor || palette.accent);
   accentMat.metallic = 0.85;
   accentMat.roughness = 0.22;
 
@@ -138,25 +149,14 @@ export function buildDriverMesh(scene, driverDef = {}) {
   darkMat.roughness = 0.5;
 
   const glowEyeMat = trackMat(new StandardMaterial(`drvEye_${uid}`, scene));
-  glowEyeMat.diffuseColor = faction === FACTION_IDS.YETIS ? new Color3(0.3, 0.92, 1) : new Color3(0.05, 0.06, 0.08);
-  if (faction === FACTION_IDS.YETIS) {
+  glowEyeMat.diffuseColor = isYeti ? new Color3(0.3, 0.92, 1) : new Color3(0.05, 0.06, 0.08);
+  if (isYeti) {
     glowEyeMat.emissiveColor = new Color3(0.35, 0.95, 1.1);
   }
 
   const root = new TransformNode(`driverRoot_${uid}`, scene);
   const torsoNode = new TransformNode(`driverTorso_${uid}`, scene);
   torsoNode.parent = root;
-
-  const survivorId = driverDef.survivorClassId || null;
-  const isYeti = !survivorId && faction === FACTION_IDS.YETIS;
-  const isSanta = (survivorId === 'santa') || (!survivorId && faction === FACTION_IDS.SANTAS);
-  const isElf = (survivorId === 'elf') || (!survivorId && faction === FACTION_IDS.ELVES);
-  const isNutcracker = (survivorId === 'nutcracker') || (!survivorId && faction === FACTION_IDS.NUTCRACKERS);
-  const isReindeer = survivorId === 'reindeer';
-  const isSnowman = survivorId === 'snowman';
-  const isGingerbread = survivorId === 'gingerbread';
-  const isCandyCane = survivorId === 'candycane';
-  const isCarol = survivorId === 'carol';
 
   const shoulderWidth = isYeti ? 0.68 : (isSanta || isSnowman) ? 0.54 : isNutcracker ? 0.5 : isCandyCane ? 0.36 : 0.44;
   const torsoHeight = isYeti ? 0.5 : 0.44;

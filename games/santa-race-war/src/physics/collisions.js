@@ -1,3 +1,4 @@
+import { PhysicsMotionType } from '../../vendor/babylon.js';
 import { FACTION_IDS, FIXED_DT, ROLE_IDS } from '../contracts.js';
 import { EVENT_TYPES } from '../core/events.js';
 import { clamp } from '../core/math.js';
@@ -170,6 +171,7 @@ export class CollisionSystem {
 
     this._plugin = sceneOrPlugin?.getPhysicsEngine?.()?.getPhysicsPlugin?.() ?? sceneOrPlugin ?? null;
     this._bodyToVehicle = new Map();
+    this._vehicleToBody = new Map();
     this._vehicles = new Set();
     this._pairCooldowns = new Map();
     this._scrapeCooldowns = new Map();
@@ -195,6 +197,7 @@ export class CollisionSystem {
     if (body) {
       body.setCollisionCallbackEnabled?.(true);
       this._bodyToVehicle.set(body, vehicle);
+      this._vehicleToBody.set(vehicle, body);
     }
   }
 
@@ -204,10 +207,11 @@ export class CollisionSystem {
   unregisterVehicle(vehicle) {
     if (!vehicle) return;
     this._vehicles.delete(vehicle);
-    const body = vehicle.aggregate?.body ?? vehicle.body;
+    const body = vehicle.aggregate?.body ?? vehicle.body ?? this._vehicleToBody.get(vehicle);
     if (body) {
       this._bodyToVehicle.delete(body);
     }
+    this._vehicleToBody.delete(vehicle);
   }
 
   /**
@@ -250,6 +254,8 @@ export class CollisionSystem {
       this._resolveVehiclePair(vehA, vehB, evt);
     } else if (vehA || vehB) {
       const veh = vehA || vehB;
+      const otherBody = vehA ? evt.collidedAgainst : evt.collider;
+      if (otherBody?.getMotionType?.() === PhysicsMotionType.DYNAMIC) return;
       const normal = evt.normal ?? { x: 0, y: 1, z: 0 };
       const orientedNormal = vehA
         ? { x: normal.x, y: normal.y, z: normal.z }
@@ -261,6 +267,7 @@ export class CollisionSystem {
   _resolveVehiclePair(vehA, vehB, evt) {
     const aState = vehA.getState ? vehA.getState() : vehA.state ?? vehA;
     const bState = vehB.getState ? vehB.getState() : vehB.state ?? vehB;
+    if (aState?.eliminated || bState?.eliminated) return;
     const idA = String(aState.id ?? vehA.id ?? 'a');
     const idB = String(bState.id ?? vehB.id ?? 'b');
     const pairKey = idA < idB ? `${idA}|${idB}` : `${idB}|${idA}`;
@@ -278,9 +285,7 @@ export class CollisionSystem {
     if (resolution.relSpeed < 2.0) return;
     this._pairCooldowns.set(pairKey, this.options.hitCooldown);
 
-    const aSpeed = Math.hypot(vA.x, vA.y, vA.z) * getRamModifier(aState);
-    const bSpeed = Math.hypot(vB.x, vB.y, vB.z) * getRamModifier(bState);
-    const attackerIsA = aSpeed >= bSpeed;
+    const attackerIsA = resolution.attackerSide === 'A';
     const attackerId = attackerIsA ? idA : idB;
     const targetId = attackerIsA ? idB : idA;
     const attackerVeh = attackerIsA ? vehA : vehB;
@@ -305,9 +310,9 @@ export class CollisionSystem {
         victimState.hyperShuntActive;
       const victimShielded = (victimState.shieldTimer || 0) > 0 || Boolean(victimState.trailingItem);
 
-      if (victimShielded || victimInvuln) {
+      if (victimInvuln || victimShielded) {
         let absorbedBy = null;
-        if (victimShielded) {
+        if (!victimInvuln && victimShielded) {
           if (victimState.trailingItem) {
             absorbedBy = victimState.trailingItem;
             victimState.trailingItem = null;
@@ -324,7 +329,7 @@ export class CollisionSystem {
           });
         }
         // Gentle separation impulse; push attacker back slightly if absorbed
-        const atkScale = victimShielded ? 0.55 : 0.25;
+        const atkScale = (!victimInvuln && victimShielded) ? 0.55 : 0.25;
         const vicScale = 0.2;
         vehA.applyImpulse?.({
           x: resolution.impulseOnA.x * (attackerIsA ? atkScale : vicScale),
@@ -370,10 +375,17 @@ export class CollisionSystem {
     const bumperPoint = (state) => {
       const p = state.position;
       if (!p) return point;
+      const dx = point.x - p.x;
+      const dy = point.y - p.y;
+      const dz = point.z - p.z;
+      const fwd = state.forward || { x: 0, y: 0, z: 1 };
+      const rgt = state.right || { x: 1, y: 0, z: 0 };
+      const lat = clamp(dx * rgt.x + dz * rgt.z, -0.95, 0.95);
+      const lng = clamp(dx * fwd.x + dz * fwd.z, -1.65, 1.65);
       return {
-        x: p.x + clamp(point.x - p.x, -1.0, 1.0),
-        y: p.y + clamp(point.y - p.y, resolution.isHeavyRam ? 0.45 : 0.18, 0.65),
-        z: p.z + clamp(point.z - p.z, -1.65, 1.65),
+        x: p.x + rgt.x * lat + fwd.x * lng,
+        y: p.y + clamp(dy, resolution.isHeavyRam ? 0.45 : 0.18, 0.65),
+        z: p.z + rgt.z * lat + fwd.z * lng,
       };
     };
     attackerVeh.applyImpulse?.({
@@ -486,6 +498,7 @@ export class CollisionSystem {
       this._observer = null;
     }
     this._bodyToVehicle.clear();
+    this._vehicleToBody.clear();
     this._vehicles.clear();
     this._pairCooldowns.clear();
     this._scrapeCooldowns.clear();

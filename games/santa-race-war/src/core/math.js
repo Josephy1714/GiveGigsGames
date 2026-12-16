@@ -7,6 +7,7 @@ export const DEG2RAD = Math.PI / 180;
 export const RAD2DEG = 180 / Math.PI;
 
 export function clamp(v, min, max) {
+  if (!Number.isFinite(v)) return min;
   return v < min ? min : v > max ? max : v;
 }
 
@@ -19,10 +20,10 @@ export function damp(a, b, lambda, dt) {
 }
 
 export function wrapAngle(rad) {
-  let a = rad;
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
+  if (!Number.isFinite(rad)) return 0;
+  const twoPi = Math.PI * 2;
+  const a = ((((rad + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI;
+  return a === -Math.PI ? Math.PI : a;
 }
 
 export function vec3(x = 0, y = 0, z = 0) {
@@ -80,7 +81,7 @@ export function dist3(a, b) {
 
 export function normalizeTo(out, a, fallback = { x: 0, y: 0, z: 1 }) {
   const l = Math.hypot(a.x, a.y, a.z);
-  if (l < 1e-7) {
+  if (!Number.isFinite(l) || l < 1e-7) {
     out.x = fallback.x;
     out.y = fallback.y;
     out.z = fallback.z;
@@ -152,6 +153,7 @@ export function buildParallelTransportFrames(samples) {
   const worldUp = { x: 0, y: 1, z: 0 };
   const tmpRight = { x: 1, y: 0, z: 0 };
   const tmpUp = { x: 0, y: 1, z: 0 };
+  const prevUp = { x: 0, y: 1, z: 0 };
 
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i];
@@ -166,7 +168,6 @@ export function buildParallelTransportFrames(samples) {
       crossTo(tmpUp, t, tmpRight);
       normalizeTo(tmpUp, tmpUp);
     } else {
-      const prevUp = samples[i - 1]._baseNormal || samples[i - 1].normal;
       // Project prevUp orthogonal to new tangent
       const proj = dot3(prevUp, t);
       tmpUp.x = prevUp.x - t.x * proj;
@@ -185,22 +186,24 @@ export function buildParallelTransportFrames(samples) {
       normalizeTo(tmpRight, tmpRight);
     }
 
-    s._baseNormal = { x: tmpUp.x, y: tmpUp.y, z: tmpUp.z };
+    prevUp.x = tmpUp.x;
+    prevUp.y = tmpUp.y;
+    prevUp.z = tmpUp.z;
 
-    // Apply banking angle around tangent
+    // Apply banking angle around tangent: positive bank lifts +binormal (outside of CCW turn)
     const bank = s.bankRad || 0;
     const cb = Math.cos(bank);
     const sb = Math.sin(bank);
     s.normal = {
-      x: tmpUp.x * cb + tmpRight.x * sb,
-      y: tmpUp.y * cb + tmpRight.y * sb,
-      z: tmpUp.z * cb + tmpRight.z * sb,
+      x: tmpUp.x * cb - tmpRight.x * sb,
+      y: tmpUp.y * cb - tmpRight.y * sb,
+      z: tmpUp.z * cb - tmpRight.z * sb,
     };
     normalizeTo(s.normal, s.normal, worldUp);
     s.binormal = {
-      x: tmpRight.x * cb - tmpUp.x * sb,
-      y: tmpRight.y * cb - tmpUp.y * sb,
-      z: tmpRight.z * cb - tmpUp.z * sb,
+      x: tmpRight.x * cb + tmpUp.x * sb,
+      y: tmpRight.y * cb + tmpUp.y * sb,
+      z: tmpRight.z * cb + tmpUp.z * sb,
     };
     normalizeTo(s.binormal, s.binormal);
   }

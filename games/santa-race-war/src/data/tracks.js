@@ -224,8 +224,8 @@ export const TRACK_DEFS = Object.freeze({
       gingerbreadAlley: {
         id: 'gingerbread-alley',
         name: 'Gingerbread Market Cut',
-        entryT: 0.145,
-        exitT: 0.415,
+        entryT: 0.221,
+        exitT: 0.400,
         surfaceId: SURFACE_IDS.BLACK_ICE,
         side: 'inside',
         nodes: [
@@ -237,8 +237,8 @@ export const TRACK_DEFS = Object.freeze({
       esplanadeShortcut: {
         id: 'esplanade-shortcut',
         name: 'Toymaker Timber Pass',
-        entryT: 0.670,
-        exitT: 0.905,
+        entryT: 0.737,
+        exitT: 0.904,
         surfaceId: SURFACE_IDS.BRIDGE_TIMBER,
         side: 'inside',
         nodes: [
@@ -322,7 +322,7 @@ export const TRACK_DEFS = Object.freeze({
       iceIslandCut: {
         id: 'ice-island-cut',
         name: 'Ice Island Direct Cut',
-        entryT: 0.425,
+        entryT: 0.483,
         exitT: 0.695,
         surfaceId: SURFACE_IDS.BLACK_ICE,
         side: 'inside',
@@ -335,8 +335,8 @@ export const TRACK_DEFS = Object.freeze({
       cavernRidgeCut: {
         id: 'cavern-ridge-cut',
         name: 'Cavern South Chute',
-        entryT: 0.720,
-        exitT: 0.915,
+        entryT: 0.782,
+        exitT: 0.932,
         surfaceId: SURFACE_IDS.SNOW_DUSTED,
         side: 'inside',
         nodes: [
@@ -690,8 +690,8 @@ function buildArenaDefs() {
       const deck = cornerGiftDecks[i];
       const rx = x - deck.x;
       const rz = z - deck.z;
-      const c = Math.cos(-deck.yaw);
-      const s = Math.sin(-deck.yaw);
+      const c = Math.cos(deck.yaw);
+      const s = Math.sin(deck.yaw);
       const lx = rx * c - rz * s;
       const lz = rx * s + rz * c;
       if (Math.abs(lx) <= deck.width * 0.5 && Math.abs(lz) <= deck.depth * 0.5) {

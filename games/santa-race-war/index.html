@@ -9,50 +9,50 @@
     <meta name="description" content="Santa Race War — 3D Babylon.js + Havok WASM holiday combat racer and battle arena.">
     <title>Santa Race War</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
-    <link rel="stylesheet" href="./game.css?v=20261212b">
+    <link rel="stylesheet" href="./game.css?v=20261216a">
     <script type="importmap">
       {
         "imports": {
-          "./src/ai/battle-ai.js": "./src/ai/battle-ai.js?v=20261212b",
-          "./src/ai/race-ai.js": "./src/ai/race-ai.js?v=20261212b",
-          "./src/audio/synth-audio.js": "./src/audio/synth-audio.js?v=20261212b",
-          "./src/combat/hazards.js": "./src/combat/hazards.js?v=20261212b",
-          "./src/combat/items.js": "./src/combat/items.js?v=20261212b",
-          "./src/combat/projectiles.js": "./src/combat/projectiles.js?v=20261212b",
-          "./src/contracts.js": "./src/contracts.js?v=20261212b",
-          "./src/core/engine.js": "./src/core/engine.js?v=20261212b",
-          "./src/core/events.js": "./src/core/events.js?v=20261212b",
-          "./src/core/input.js": "./src/core/input.js?v=20261212b",
-          "./src/core/math.js": "./src/core/math.js?v=20261212b",
-          "./src/core/save.js": "./src/core/save.js?v=20261212b",
-          "./src/data/cars.js": "./src/data/cars.js?v=20261212b",
-          "./src/data/drivers.js": "./src/data/drivers.js?v=20261212b",
-          "./src/data/progression.js": "./src/data/progression.js?v=20261212b",
-          "./src/data/survivor-drivers.js": "./src/data/survivor-drivers.js?v=20261212b",
-          "./src/data/tracks.js": "./src/data/tracks.js?v=20261212b",
-          "./src/entities/car-mesh.js": "./src/entities/car-mesh.js?v=20261212b",
-          "./src/entities/driver-mesh.js": "./src/entities/driver-mesh.js?v=20261212b",
-          "./src/entities/interactables.js": "./src/entities/interactables.js?v=20261212b",
-          "./src/main.js": "./src/main.js?v=20261212b",
-          "./src/modes/battle-mode.js": "./src/modes/battle-mode.js?v=20261212b",
-          "./src/modes/explore-world.js": "./src/modes/explore-world.js?v=20261212b",
-          "./src/modes/mode-manager.js": "./src/modes/mode-manager.js?v=20261212b",
-          "./src/modes/race-mode.js": "./src/modes/race-mode.js?v=20261212b",
-          "./src/modes/timetrial-mode.js": "./src/modes/timetrial-mode.js?v=20261212b",
-          "./src/physics/collisions.js": "./src/physics/collisions.js?v=20261212b",
-          "./src/physics/havok-init.js": "./src/physics/havok-init.js?v=20261212b",
-          "./src/physics/surfaces.js": "./src/physics/surfaces.js?v=20261212b",
-          "./src/physics/vehicle.js": "./src/physics/vehicle.js?v=20261212b",
-          "./src/ui/hud.js": "./src/ui/hud.js?v=20261212b",
-          "./src/ui/menus.js": "./src/ui/menus.js?v=20261212b",
-          "./src/world/camera.js": "./src/world/camera.js?v=20261212b",
-          "./src/world/christmas-map.js": "./src/world/christmas-map.js?v=20261212b",
-          "./src/world/minimap.js": "./src/world/minimap.js?v=20261212b",
-          "./src/world/particles.js": "./src/world/particles.js?v=20261212b",
-          "./src/world/props-christmas.js": "./src/world/props-christmas.js?v=20261212b",
-          "./src/world/textures.js": "./src/world/textures.js?v=20261212b",
-          "./src/world/track-spline.js": "./src/world/track-spline.js?v=20261212b",
-          "./src/world/world-builder.js": "./src/world/world-builder.js?v=20261212b"
+          "./src/ai/battle-ai.js": "./src/ai/battle-ai.js?v=20261216a",
+          "./src/ai/race-ai.js": "./src/ai/race-ai.js?v=20261216a",
+          "./src/audio/synth-audio.js": "./src/audio/synth-audio.js?v=20261216a",
+          "./src/combat/hazards.js": "./src/combat/hazards.js?v=20261216a",
+          "./src/combat/items.js": "./src/combat/items.js?v=20261216a",
+          "./src/combat/projectiles.js": "./src/combat/projectiles.js?v=20261216a",
+          "./src/contracts.js": "./src/contracts.js?v=20261216a",
+          "./src/core/engine.js": "./src/core/engine.js?v=20261216a",
+          "./src/core/events.js": "./src/core/events.js?v=20261216a",
+          "./src/core/input.js": "./src/core/input.js?v=20261216a",
+          "./src/core/math.js": "./src/core/math.js?v=20261216a",
+          "./src/core/save.js": "./src/core/save.js?v=20261216a",
+          "./src/data/cars.js": "./src/data/cars.js?v=20261216a",
+          "./src/data/drivers.js": "./src/data/drivers.js?v=20261216a",
+          "./src/data/progression.js": "./src/data/progression.js?v=20261216a",
+          "./src/data/survivor-drivers.js": "./src/data/survivor-drivers.js?v=20261216a",
+          "./src/data/tracks.js": "./src/data/tracks.js?v=20261216a",
+          "./src/entities/car-mesh.js": "./src/entities/car-mesh.js?v=20261216a",
+          "./src/entities/driver-mesh.js": "./src/entities/driver-mesh.js?v=20261216a",
+          "./src/entities/interactables.js": "./src/entities/interactables.js?v=20261216a",
+          "./src/main.js": "./src/main.js?v=20261216a",
+          "./src/modes/battle-mode.js": "./src/modes/battle-mode.js?v=20261216a",
+          "./src/modes/explore-world.js": "./src/modes/explore-world.js?v=20261216a",
+          "./src/modes/mode-manager.js": "./src/modes/mode-manager.js?v=20261216a",
+          "./src/modes/race-mode.js": "./src/modes/race-mode.js?v=20261216a",
+          "./src/modes/timetrial-mode.js": "./src/modes/timetrial-mode.js?v=20261216a",
+          "./src/physics/collisions.js": "./src/physics/collisions.js?v=20261216a",
+          "./src/physics/havok-init.js": "./src/physics/havok-init.js?v=20261216a",
+          "./src/physics/surfaces.js": "./src/physics/surfaces.js?v=20261216a",
+          "./src/physics/vehicle.js": "./src/physics/vehicle.js?v=20261216a",
+          "./src/ui/hud.js": "./src/ui/hud.js?v=20261216a",
+          "./src/ui/menus.js": "./src/ui/menus.js?v=20261216a",
+          "./src/world/camera.js": "./src/world/camera.js?v=20261216a",
+          "./src/world/christmas-map.js": "./src/world/christmas-map.js?v=20261216a",
+          "./src/world/minimap.js": "./src/world/minimap.js?v=20261216a",
+          "./src/world/particles.js": "./src/world/particles.js?v=20261216a",
+          "./src/world/props-christmas.js": "./src/world/props-christmas.js?v=20261216a",
+          "./src/world/textures.js": "./src/world/textures.js?v=20261216a",
+          "./src/world/track-spline.js": "./src/world/track-spline.js?v=20261216a",
+          "./src/world/world-builder.js": "./src/world/world-builder.js?v=20261216a"
         }
       }
     </script>
@@ -259,7 +259,7 @@
         </div>
       </div>
 
-      <!-- Tab: 16 North Pole Faction Drivers -->
+      <!-- Tab: 24 North Pole & Santa Survivors Drivers -->
       <div id="panel-drivers" class="menu-panel-wrap" hidden>
         <div class="panel-card panel-wide">
           <div class="panel-head">
@@ -435,7 +435,7 @@
               <span><kbd>Arrows</kbd> Drive</span>
               <span><kbd>Enter</kbd> Nitro</span>
               <span><kbd>R-Shift</kbd> Drift</span>
-              <span><kbd>.</kbd> Item · <kbd>/</kbd> Rear</span>
+              <span><kbd>.</kbd> Item · <kbd>,</kbd> Rear</span>
               <span><kbd>P</kbd> / <kbd>Esc</kbd> Pause</span>
             </div>
           </div>
@@ -464,7 +464,7 @@
     </div>
 
     <script src="../_shared/game-select.js" defer></script>
-    <script type="module" src="./src/main.js?v=20261212b"></script>
+    <script type="module" src="./src/main.js?v=20261216a"></script>
   </body>
 </html>
 

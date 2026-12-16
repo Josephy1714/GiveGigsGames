@@ -130,7 +130,7 @@ export function computeGearboxState(
   throttle = 0,
   { topSpeed = 44, prevGear = null, hysteresis = 0.02 } = {}
 ) {
-  const isReverse = forwardSpeedMps < -1.5 && throttle < 0;
+  const isReverse = forwardSpeedMps < -0.5 || (forwardSpeedMps <= 0.5 && throttle < -0.05);
   const speedRatio = clamp(Math.abs(forwardSpeedMps) / Math.max(1, topSpeed), 0, 1.5);
 
   let gear = 1;
@@ -229,7 +229,7 @@ export function updateDriftState(
   let releasedTurbo = null;
 
   const risingEdge = driftPressed && !wasDriftPressed;
-  if (risingEdge && grounded) {
+  if (risingEdge && grounded && hopTimer <= 0) {
     hopTriggered = true;
     hopTimer = 0.25;
     if (Math.abs(steer) >= 0.12 && speed >= minDriftSpeed) {
@@ -349,9 +349,17 @@ export function computeSlipstream(
   if (selfFastEnough && Array.isArray(otherVehicles)) {
     for (let i = 0; i < otherVehicles.length; i++) {
       const candidate = otherVehicles[i]?.getState ? otherVehicles[i].getState() : otherVehicles[i];
-      if (!candidate || !candidate.position) continue;
+      if (!candidate || !candidate.position || candidate.eliminated) continue;
       if (selfState.id !== undefined && candidate.id !== undefined && candidate.id === selfState.id) {
         continue;
+      }
+
+      if (candidate.forward) {
+        const cfLen = Math.hypot(candidate.forward.x || 0, candidate.forward.y || 0, candidate.forward.z || 0);
+        if (cfLen > 1e-4) {
+          const fwdAlign = (fx * candidate.forward.x + fy * candidate.forward.y + fz * candidate.forward.z) / cfLen;
+          if (fwdAlign <= 0.5) continue;
+        }
       }
 
       const otherSpeed = candidate.speedMps ?? candidate.speed;
@@ -533,6 +541,9 @@ export class VehicleController {
     this._driftSlipBlend = 0;
     this._invertedTimer = 0;
     this._wallContactTimer = 0;
+    this._launchGraceTimer = 0;
+    this._singleWheelTouchTimer = 0;
+    this._activeBoosts = [];
     this._smoothedTopSpeed = this.baseTopSpeed;
     this._prevCompressions = [0, 0, 0, 0];
     this._rayResults = [
@@ -648,15 +659,17 @@ export class VehicleController {
     this.state.spinOutTimer = Math.max(0, (this.state.spinOutTimer || 0) - stepDt);
     this.state.spinOutGraceTimer = Math.max(0, (this.state.spinOutGraceTimer || 0) - stepDt);
     this._wallContactTimer = Math.max(0, (this._wallContactTimer || 0) - stepDt);
+    this._launchGraceTimer = Math.max(0, (this._launchGraceTimer || 0) - stepDt);
     this.state.wallContactTimer = this._wallContactTimer;
     this.state.coins = clamp(Math.floor(this.state.coins || 0), 0, 10);
     if ((this.state.coinsCollected || 0) < this.state.coins) {
       this.state.coinsCollected = this.state.coins;
     }
-    const activeInput = isSpinningOut
-      ? { throttle: 0, brake: 0, steer: 0, drift: false, boost: false, nitro: false, stunt: false }
+    const inputSuppressed = isSpinningOut || Boolean(this.state.eliminated);
+    const activeInput = inputSuppressed
+      ? { throttle: 0, brake: this.state.eliminated ? 1 : 0, steer: 0, drift: false, boost: false, nitro: false, stunt: false }
       : input;
-    if (isSpinningOut && this._driftState?.isDrifting) {
+    if (inputSuppressed && this._driftState?.isDrifting) {
       this._driftState.isDrifting = false;
       this._driftState.driftDir = 0;
       this._driftState.driftTime = 0;
@@ -696,8 +709,10 @@ export class VehicleController {
 
       const hn = rayRes.hitNormalWorld;
       const hnLenSq = hn ? hn.x * hn.x + hn.y * hn.y + hn.z * hn.z : 0;
+      const hitMotionType = rayRes.body?.getMotionType?.();
+      const isDynamicBody = hitMotionType === PhysicsMotionType.DYNAMIC;
       const slopeOk = hnLenSq < 0.01 || (hn.y / Math.sqrt(hnLenSq)) >= 0.58;
-      const validHit = rayRes.hasHit && rayRes.body !== body && slopeOk;
+      const validHit = rayRes.hasHit && rayRes.body !== body && !isDynamicBody && slopeOk;
       const sus = computeSuspensionForce({
         hit: validHit,
         hitDistance: rayRes.hitDistance,
@@ -772,7 +787,9 @@ export class VehicleController {
         suspResults[i].normalLoad = fMag;
         this._localToWorld(w.x, w.y, w.z, this._vWorldPt);
         const normal = this._rayResults[i].hitNormalWorld;
-        this._vForce.set(normal.x * fMag, normal.y * fMag, normal.z * fMag);
+        const nValid = normal && (normal.x * normal.x + normal.y * normal.y + normal.z * normal.z) >= 0.01;
+        const nUse = nValid ? normal : this._vUp;
+        this._vForce.set(nUse.x * fMag, nUse.y * fMag, nUse.z * fMag);
         body.applyForce(this._vForce, this._vWorldPt);
       }
     }
@@ -780,6 +797,7 @@ export class VehicleController {
     // 2. Mid-Air Stunt Spin & Stunt Landing Boost (+0.9s surge + 15% nitro)
     const prevAirTime = this.state.airTime;
     if (!grounded) {
+      this._singleWheelTouchTimer = 0;
       this.state.airTime += stepDt;
       if (isSpinningOut) {
         this.state.stuntArmed = false;
@@ -798,7 +816,11 @@ export class VehicleController {
         const targetSpin = this._stuntSpinTarget || Math.PI * 2;
         this.state.stuntSpinRad = Math.min(targetSpin, this.state.stuntSpinRad + stepDt * 13.5);
       }
+    } else if (groundedWheels === 1 && !isSpinningOut && this.state.stuntArmed && this._singleWheelTouchTimer < 0.18) {
+      // Preserve stuntArmed across a brief 1-wheel-first touchdown before remaining wheels settle
+      this._singleWheelTouchTimer += stepDt;
     } else {
+      this._singleWheelTouchTimer = 0;
       if (!isSpinningOut && groundedWheels >= 2 && prevAirTime >= 0.22 && this.state.stuntArmed) {
         this.state.stuntCount += 1;
         this.applyBoost(0.9, 1.24);
@@ -865,14 +887,31 @@ export class VehicleController {
     }
 
     // 4. Boost / Nitro / Status Timers
-    this.state.boostTimer = Math.max(0, this.state.boostTimer - stepDt);
+    if (this._activeBoosts.length > 0) {
+      let maxRem = 0;
+      let maxMult = 1.0;
+      for (let i = this._activeBoosts.length - 1; i >= 0; i--) {
+        const entry = this._activeBoosts[i];
+        entry.remaining -= stepDt;
+        if (entry.remaining <= 0) {
+          this._activeBoosts.splice(i, 1);
+        } else {
+          if (entry.remaining > maxRem) maxRem = entry.remaining;
+          if (entry.mult > maxMult) maxMult = entry.mult;
+        }
+      }
+      this.state.boostTimer = maxRem;
+      this.state.boostMult = maxMult;
+    } else {
+      this.state.boostTimer = Math.max(0, this.state.boostTimer - stepDt);
+      if (this.state.boostTimer <= 0) {
+        this.state.boostMult = 1.0;
+      }
+    }
     this.state.miniTurboTimer = Math.max(0, this.state.miniTurboTimer - stepDt);
     this.state.stuntBoostTimer = Math.max(0, this.state.stuntBoostTimer - stepDt);
     this.state.frozenTimer = Math.max(0, (this.state.frozenTimer ?? 0) - stepDt);
     this.state.empTimer = Math.max(0, (this.state.empTimer ?? 0) - stepDt);
-    if (this.state.boostTimer <= 0) {
-      this.state.boostMult = 1.0;
-    }
 
     // 5. 3D Slipstream Cone (scaled by Santa slipstreamMult perk)
     const slipMult = Math.max(0.5, this.driverStats.slipstreamMult ?? 1.0);
@@ -896,13 +935,11 @@ export class VehicleController {
     const canBurnNitro = rawNitroHeld && brakeIn <= 0.05;
     // Ignition hysteresis prevents empty-tank flicker when drifting/slipstreaming refills trickle
     const minNitroThreshold = this.state.nitroActive ? 0.004 : 0.06;
-    const wantsNitro = canBurnNitro && this.state.nitro >= minNitroThreshold;
+    const wantsNitro = grounded && canBurnNitro && this.state.nitro >= minNitroThreshold;
     this.state.nitroActive = wantsNitro;
     if (wantsNitro) {
-      if (grounded) {
-        const nitroDurationScale = Math.max(0.5, (this.nitroCapacity / 100) * (this.driverStats.nitroDurationMult ?? 1.0));
-        this.state.nitro = clamp(this.state.nitro - (stepDt * 0.36) / nitroDurationScale, 0, 1);
-      }
+      const nitroDurationScale = Math.max(0.5, (this.nitroCapacity / 100) * (this.driverStats.nitroDurationMult ?? 1.0));
+      this.state.nitro = clamp(this.state.nitro - (stepDt * 0.36) / nitroDurationScale, 0, 1);
     } else if (!rawNitroHeld && (driftNext.isDrifting || slip.inCone || slip.active)) {
       // Smooth Nitro tank regeneration trickle (+2.5%/s while drifting or drafting when Nitro is released)
       this.state.nitro = clamp(this.state.nitro + stepDt * 0.025, 0, 1);
@@ -947,7 +984,7 @@ export class VehicleController {
 
     const gearbox = computeGearboxState(forwardSpeed, netThrottle, {
       topSpeed: this.baseTopSpeed,
-      prevGear: this.state.gear || 1,
+      prevGear: this.state.gear ?? 1,
     });
 
     if (body) {
@@ -1034,11 +1071,11 @@ export class VehicleController {
     );
     this.state.driftBlend = this._driftSlipBlend;
 
-    // Track prolonged inversion (up.y < 0.25 for > 1.0s) for automatic upright recovery
-    if (this._vUp.y < 0.25) {
+    // Track prolonged inversion (up.y < 0.35 for > 1.0s) for automatic upright recovery
+    if (this._vUp.y < 0.35) {
       this._invertedTimer += stepDt;
     } else {
-      this._invertedTimer = Math.max(0, this._invertedTimer - stepDt * 2.5);
+      this._invertedTimer = Math.max(0, this._invertedTimer - stepDt * 0.8);
     }
 
     if (this._invertedTimer > 1.0) {
@@ -1058,6 +1095,12 @@ export class VehicleController {
       this._vPos.set(recoverPos.x, recoverPos.y, recoverPos.z);
       this._vVel.set(recoverVel.x, recoverVel.y, recoverVel.z);
       this._vAngVel.set(0, 0, 0);
+      this._prevCompressions.fill(0);
+      this._driftState.isDrifting = false;
+      this._driftState.driftDir = 0;
+      this._driftState.driftTime = 0;
+      this._driftState.driftTier = DRIFT_TIERS.NONE;
+      this._syncOrientationState();
       this.state.invulnTimer = Math.max(this.state.invulnTimer || 0, 0.6);
     } else if (body && grounded) {
       const driftGripScale = lerp(1.0, 0.66, this._driftSlipBlend);
@@ -1122,13 +1165,18 @@ export class VehicleController {
           const slideNorm = clamp(Math.abs(lateralSpeed) / 10, 0, 1);
           yawGain *= 1 + slideNorm * 0.52;
         } else if (Math.abs(steerInput) < 0.15) {
-          targetYawRate -= clamp(slipAngle * 0.45, -0.5, 0.5) * clamp(Math.abs(forwardSpeed) / 16, 0, 1);
+          targetYawRate += (forwardSpeed >= 0 ? 1 : -1) * clamp(slipAngle * 0.45, -0.5, 0.5) * clamp(Math.abs(forwardSpeed) / 16, 0, 1);
         }
       }
 
       const currentYawRate = Vector3.Dot(this._vAngVel, this._vUp);
-      const yawCorrection = clamp((targetYawRate - currentYawRate) * yawGain, -22, 22) *
-        (groundedWheels / WHEEL_OFFSETS.length);
+      const blendedYawRate = damp(
+        currentYawRate,
+        targetYawRate,
+        yawGain * (groundedWheels / WHEEL_OFFSETS.length),
+        stepDt
+      );
+      const yawDelta = clamp(blendedYawRate - currentYawRate, -22 * stepDt, 22 * stepDt);
       const rollDamp = -Vector3.Dot(this._vAngVel, this._vForward) * 8.5;
       const pitchDamp = -Vector3.Dot(this._vAngVel, this._vRight) * 6.5;
 
@@ -1136,9 +1184,9 @@ export class VehicleController {
       const antiFlip = this._vUp.y < 0.85 ? 20.0 : 5.5;
 
       this._vAngVel.set(
-        this._vAngVel.x + this._vUp.x * yawCorrection * stepDt * 60 * 0.17 + this._vForward.x * rollDamp * stepDt + this._vRight.x * pitchDamp * stepDt - this._vUp.z * antiFlip * stepDt,
-        this._vAngVel.y + this._vUp.y * yawCorrection * stepDt * 60 * 0.17 + this._vForward.y * rollDamp * stepDt + this._vRight.y * pitchDamp * stepDt,
-        this._vAngVel.z + this._vUp.z * yawCorrection * stepDt * 60 * 0.17 + this._vForward.z * rollDamp * stepDt + this._vRight.z * pitchDamp * stepDt + this._vUp.x * antiFlip * stepDt
+        this._vAngVel.x + this._vUp.x * yawDelta + this._vForward.x * rollDamp * stepDt + this._vRight.x * pitchDamp * stepDt - this._vUp.z * antiFlip * stepDt,
+        this._vAngVel.y + this._vUp.y * yawDelta + this._vForward.y * rollDamp * stepDt + this._vRight.y * pitchDamp * stepDt,
+        this._vAngVel.z + this._vUp.z * yawDelta + this._vForward.z * rollDamp * stepDt + this._vRight.z * pitchDamp * stepDt + this._vUp.x * antiFlip * stepDt
       );
       body.setAngularVelocity(this._vAngVel);
     } else if (body && !grounded) {
@@ -1149,7 +1197,7 @@ export class VehicleController {
       const rollRate = Vector3.Dot(this._vAngVel, this._vForward);
 
       const pitchLevel = pitchError * 5.2 - pitchRate * 5.5;
-      const rollLevel = this._vRight.y * 9.0 - rollRate * 7.5;
+      const rollLevel = -this._vRight.y * 9.0 - rollRate * 7.5;
       const antiFlipAir = this._vUp.y < 0.82 ? 18.0 : 5.0;
 
       this._vAngVel.set(
@@ -1254,7 +1302,7 @@ export class VehicleController {
   /** Limit upward wall climb while retaining collision pitch and roll. */
   postPhysicsStabilize() {
     const body = this.aggregate?.body;
-    if (!body || this.state.eliminated || this.state.isStunting || this._wallContactTimer <= 0) return;
+    if (!body || this.state.eliminated || this.state.isStunting || this._launchGraceTimer > 0 || this._wallContactTimer <= 0) return;
     body.getLinearVelocityToRef(this._vVel);
     if (this._vVel.y > 0.45) {
       this._vVel.y = 0.45;
@@ -1306,6 +1354,11 @@ export class VehicleController {
     this._driftSlipBlend = 0;
     this._invertedTimer = 0;
     this._wallContactTimer = 0;
+    this._launchGraceTimer = 0;
+    this._singleWheelTouchTimer = 0;
+    this._activeBoosts = [];
+    this.state.boostTimer = 0;
+    this.state.boostMult = 1.0;
     this._smoothedTopSpeed = this.baseTopSpeed;
     this._driftState = {
       isDrifting: false,
@@ -1335,9 +1388,12 @@ export class VehicleController {
    */
   applyImpulse(vec, worldPoint = null) {
     const body = this.aggregate?.body;
-    if (!body || !vec) return;
+    if (!body || !vec || !Number.isFinite(vec.x) || !Number.isFinite(vec.y) || !Number.isFinite(vec.z)) return;
+    if (vec.y > this.mass * 1.0) {
+      this._launchGraceTimer = Math.max(this._launchGraceTimer || 0, 0.35);
+    }
     this._vImpulse.set(vec.x, vec.y, vec.z);
-    if (worldPoint) {
+    if (worldPoint && Number.isFinite(worldPoint.x) && Number.isFinite(worldPoint.y) && Number.isFinite(worldPoint.z)) {
       this._vWorldPt.set(worldPoint.x, worldPoint.y, worldPoint.z);
       body.applyImpulse(this._vImpulse, this._vWorldPt);
     } else {
@@ -1352,9 +1408,15 @@ export class VehicleController {
    * @param {number} [mult=1.25]
    */
   applyBoost(duration, mult = 1.25) {
-    if (duration <= 0) return;
-    this.state.boostTimer = Math.max(this.state.boostTimer, duration);
-    this.state.boostMult = Math.max(this.state.boostMult, mult);
+    if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(mult)) return;
+    const existing = this._activeBoosts.find((b) => Math.abs(b.mult - mult) < 1e-4);
+    if (existing) {
+      existing.remaining = Math.max(existing.remaining, duration);
+    } else {
+      this._activeBoosts.push({ remaining: duration, mult });
+    }
+    this.state.boostTimer = Math.max(this.state.boostTimer || 0, duration);
+    this.state.boostMult = Math.max(this.state.boostMult || 1.0, mult);
   }
 
   setCoins(count) {
@@ -1375,6 +1437,11 @@ export class VehicleController {
     if (this.aggregate) {
       this.aggregate.dispose();
       this.aggregate = null;
+    }
+    if (Array.isArray(this._rayResults)) {
+      for (let i = 0; i < this._rayResults.length; i++) {
+        this._rayResults[i].reset();
+      }
     }
   }
 

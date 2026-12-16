@@ -407,13 +407,19 @@ export function buildChristmasProps(scene, trackSpline, heightAt, options = {}) 
   applyThinInstances(chimneySmoke, smokePlacements);
 
   // 5. Glowing Street Lamps along GP circuit & flanking Snowglobe Colosseum gateways (BUG-02)
-  const isNearConnectorOrBranch = (px, pz, sample) => {
+  const isNearConnectorOrBranch = (px, pz, sample, includeConnectors = true) => {
     for (const branch of trackSpline.getAllBranches()) {
-      if (Math.abs(sample.t - branch.entryT) < 0.026 || Math.abs(sample.t - branch.exitT) < 0.026) {
+      const dEntry = Math.abs(sample.t - branch.entryT);
+      const dExit = Math.abs(sample.t - branch.exitT);
+      if (Math.min(dEntry, 1 - dEntry) < 0.026 || Math.min(dExit, 1 - dExit) < 0.026) {
+        return true;
+      }
+      const bp = trackSpline.projectToBranch(branch.id, { x: px, y: sample.pos.y, z: pz });
+      if (bp && bp.distanceToCenterline < bp.halfWidth + 3.0) {
         return true;
       }
     }
-    if (!isClearOfTrackAndArena(px, pz, trackSpline, -2)) {
+    if (includeConnectors && !isClearOfTrackAndArena(px, pz, trackSpline, -2)) {
       // Only skip if near connector causeways
       for (let r = 0; r < WORLD_CONNECTOR_ROADS.length; r++) {
         const nodes = WORLD_CONNECTOR_ROADS[r].nodes;
@@ -440,7 +446,7 @@ export function buildChristmasProps(scene, trackSpline, heightAt, options = {}) 
     const lx = s.pos.x + s.binormal.x * side * offset;
     const lz = s.pos.z + s.binormal.z * side * offset;
     if (isInsideGatewayOrRingCorridor(lx, lz)) continue;
-    if (options.openWorld && side < 0 && isNearConnectorOrBranch(lx, lz, s)) continue;
+    if (side < 0 && isNearConnectorOrBranch(lx, lz, s, options.openWorld)) continue;
     lampPlacements.push({
       x: lx,
       y: s.pos.y,
@@ -489,7 +495,7 @@ export function buildChristmasProps(scene, trackSpline, heightAt, options = {}) 
       const cx = s.pos.x + s.binormal.x * side * off;
       const cz = s.pos.z + s.binormal.z * side * off;
       if (isInsideGatewayOrRingCorridor(cx, cz)) continue;
-      if (options.openWorld && side < 0 && isNearConnectorOrBranch(cx, cz, s)) continue;
+      if (side < 0 && isNearConnectorOrBranch(cx, cz, s, options.openWorld)) continue;
       candyPlacements.push({
         x: cx,
         y: s.pos.y + 2.0,

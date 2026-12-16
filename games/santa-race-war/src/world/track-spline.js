@@ -346,11 +346,20 @@ export class TrackSpline {
     buildParallelTransportFrames(samples);
     for (const s of samples) delete s._baseNormal;
 
+    let entryT = def.entryT ?? 0;
+    let exitT = def.exitT ?? 0;
+    if (samples.length >= 2 && this.samples.length > 0 && this.totalLength > 0) {
+      const pEntry = this.projectPoint(samples[0].pos);
+      const pExit = this.projectPoint(samples[samples.length - 1].pos);
+      if (Number.isFinite(pEntry?.t)) entryT = pEntry.t;
+      if (Number.isFinite(pExit?.t)) exitT = pExit.t;
+    }
+
     return {
       id: def.id || key,
       name: def.name || key,
-      entryT: def.entryT ?? 0,
-      exitT: def.exitT ?? 0,
+      entryT,
+      exitT,
       side: def.side || 'inside',
       surfaceId: def.surfaceId || SURFACE_IDS.BLACK_ICE,
       totalLength: accum,
@@ -455,6 +464,9 @@ export class TrackSpline {
    */
   projectPoint(pos, hintIdx = -1) {
     const N = this.samples.length;
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(pos.z)) {
+      return this._refineProjection(this.samples[0].pos, 0);
+    }
     let bestIdx = -1;
     let bestDistSq = Infinity;
 
@@ -675,7 +687,7 @@ export class TrackSpline {
    */
   projectToBranch(branchId, pos) {
     const branch = this.getBranch(branchId);
-    if (!branch) return null;
+    if (!branch || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(pos.z)) return null;
     const samples = branch.samples;
     let bestIdx = 0;
     let bestDistSq = Infinity;
@@ -686,20 +698,74 @@ export class TrackSpline {
         bestIdx = i;
       }
     }
-    const sample = samples[bestIdx];
-    const dx = pos.x - sample.pos.x;
-    const dy = pos.y - sample.pos.y;
-    const dz = pos.z - sample.pos.z;
-    const lateralOffset = dx * sample.binormal.x + dy * sample.binormal.y + dz * sample.binormal.z;
-    const verticalOffset = dx * sample.normal.x + dy * sample.normal.y + dz * sample.normal.z;
+    const projectSeg = (i0, i1) => {
+      const a = samples[i0];
+      const b = samples[i1];
+      const abx = b.pos.x - a.pos.x;
+      const aby = b.pos.y - a.pos.y;
+      const abz = b.pos.z - a.pos.z;
+      const lenSq = abx * abx + aby * aby + abz * abz;
+      const u = lenSq > 1e-7
+        ? clamp(((pos.x - a.pos.x) * abx + (pos.y - a.pos.y) * aby + (pos.z - a.pos.z) * abz) / lenSq, 0, 1)
+        : 0;
+      const px = a.pos.x + abx * u;
+      const py = a.pos.y + aby * u;
+      const pz = a.pos.z + abz * u;
+      const dx = pos.x - px;
+      const dy = pos.y - py;
+      const dz = pos.z - pz;
+      return { i0, i1, u, distSq: dx * dx + dy * dy + dz * dz };
+    };
+    const candA = bestIdx > 0 ? projectSeg(bestIdx - 1, bestIdx) : projectSeg(0, Math.min(1, samples.length - 1));
+    const candB = bestIdx < samples.length - 1 ? projectSeg(bestIdx, bestIdx + 1) : candA;
+    const chosen = candA.distSq <= candB.distSq ? candA : candB;
+    const s0 = samples[chosen.i0];
+    const s1 = samples[chosen.i1];
+    const u = chosen.u;
+    const samplePos = {
+      x: lerp(s0.pos.x, s1.pos.x, u),
+      y: lerp(s0.pos.y, s1.pos.y, u),
+      z: lerp(s0.pos.z, s1.pos.z, u),
+    };
+    const tangent = normalizeTo(vec3(), {
+      x: lerp(s0.tangent.x, s1.tangent.x, u),
+      y: lerp(s0.tangent.y, s1.tangent.y, u),
+      z: lerp(s0.tangent.z, s1.tangent.z, u),
+    }, s0.tangent);
+    const normal = normalizeTo(vec3(), {
+      x: lerp(s0.normal.x, s1.normal.x, u),
+      y: lerp(s0.normal.y, s1.normal.y, u),
+      z: lerp(s0.normal.z, s1.normal.z, u),
+    }, s0.normal);
+    const binormal = normalizeTo(vec3(), {
+      x: lerp(s0.binormal.x, s1.binormal.x, u),
+      y: lerp(s0.binormal.y, s1.binormal.y, u),
+      z: lerp(s0.binormal.z, s1.binormal.z, u),
+    }, s0.binormal);
+    const halfWidth = lerp(s0.halfWidth, s1.halfWidth, u);
+    const width = lerp(s0.width, s1.width, u);
+    const dx = pos.x - samplePos.x;
+    const dy = pos.y - samplePos.y;
+    const dz = pos.z - samplePos.z;
+    const lateralOffset = dx * binormal.x + dy * binormal.y + dz * binormal.z;
+    const verticalOffset = dx * normal.x + dy * normal.y + dz * normal.z;
     return {
       branchId: branch.id,
-      sampleIndex: bestIdx,
-      ...sample,
+      sampleIndex: u < 0.5 ? chosen.i0 : chosen.i1,
+      s: lerp(s0.s, s1.s, u),
+      t: lerp(s0.t, s1.t, u),
+      pos: samplePos,
+      tangent,
+      normal,
+      binormal,
+      width,
+      halfWidth,
+      surfaceId: u < 0.5 ? s0.surfaceId : s1.surfaceId,
+      zone: 'branch',
       lateralOffset,
       verticalOffset,
-      distanceToCenterline: Math.sqrt(bestDistSq),
-      isOnBranch: Math.abs(lateralOffset) <= sample.halfWidth + 1.5 && Math.abs(verticalOffset) <= 6.0,
+      distanceToCenterline: Math.sqrt(chosen.distSq),
+      isOnBranch: Math.abs(lateralOffset) <= halfWidth + 1.5 && Math.abs(verticalOffset) <= 6.0,
     };
   }
 
@@ -786,18 +852,45 @@ export class TrackSpline {
 
     // Only credit checkpoints for continuous forward movement (blocks teleport/massive shortcuts)
     const maxStepAllowed = this.totalLength * 0.25;
-    if (forwardDs > 0 && forwardDs < maxStepAllowed && proj.distanceToCenterline <= proj.halfWidth * 3.5) {
-      for (let i = 0; i < N; i++) {
-        if (state.checkpointsHit[i]) continue;
-        if (isArcCrossed(this.checkpoints[i].s, prevS, currS, dir, this.totalLength)) {
-          state.checkpointsHit[i] = 1;
+    let onValidCorridor = proj.distanceToCenterline <= proj.halfWidth * 3.5;
+    let activeBranch = null;
+    if (!onValidCorridor) {
+      for (const branch of this.getAllBranches()) {
+        const bp = this.projectToBranch(branch.id, pos);
+        if (bp && bp.isOnBranch) {
+          onValidCorridor = true;
+          activeBranch = { branch, bp };
+          break;
         }
       }
-      // Also credit nearest checkpoint if within proximity (handles branch shortcuts)
-      for (let i = 0; i < N; i++) {
-        if (state.checkpointsHit[i]) continue;
-        if (Math.abs(wrapSigned(currS - this.checkpoints[i].s, this.totalLength)) <= 24) {
-          state.checkpointsHit[i] = 1;
+    }
+    if (forwardDs > 0 && forwardDs < maxStepAllowed && onValidCorridor) {
+      if (activeBranch) {
+        const { branch, bp } = activeBranch;
+        const entryS = mod(branch.entryT, 1) * this.totalLength;
+        const exitS = mod(branch.exitT, 1) * this.totalLength;
+        const spanS = wrapSigned(exitS - entryS, this.totalLength);
+        const branchS = mod(entryS + spanS * clamp(bp.t ?? 0.5, 0, 1), this.totalLength);
+        for (let i = 0; i < N; i++) {
+          if (state.checkpointsHit[i]) continue;
+          if (isArcCrossed(this.checkpoints[i].s, prevS, branchS, dir, this.totalLength) ||
+              Math.abs(wrapSigned(branchS - this.checkpoints[i].s, this.totalLength)) <= 36) {
+            state.checkpointsHit[i] = 1;
+          }
+        }
+      } else {
+        for (let i = 0; i < N; i++) {
+          if (state.checkpointsHit[i]) continue;
+          if (isArcCrossed(this.checkpoints[i].s, prevS, currS, dir, this.totalLength)) {
+            state.checkpointsHit[i] = 1;
+          }
+        }
+        // Also credit nearest checkpoint if within proximity (handles branch shortcuts)
+        for (let i = 0; i < N; i++) {
+          if (state.checkpointsHit[i]) continue;
+          if (Math.abs(wrapSigned(currS - this.checkpoints[i].s, this.totalLength)) <= 24) {
+            state.checkpointsHit[i] = 1;
+          }
         }
       }
     }

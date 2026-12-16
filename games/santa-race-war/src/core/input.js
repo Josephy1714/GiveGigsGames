@@ -56,6 +56,7 @@ export class InputManager {
       item: false,
     };
     this._touchPointers = new Map();
+    this._touchButtonPointers = new Map();
     this._touchForced = null;
     this._touchDetected = false;
     this._gyroSteerVal = 0;
@@ -140,6 +141,7 @@ export class InputManager {
       if (!el) continue;
 
       const activePointers = new Set();
+      this._touchButtonPointers.set(el, activePointers);
       const releasePointer = (e) => {
         activePointers.delete(e.pointerId);
         this._touchPointers.delete(e.pointerId);
@@ -166,12 +168,14 @@ export class InputManager {
       el.addEventListener('pointerup', releasePointer);
       el.addEventListener('pointercancel', releasePointer);
       el.addEventListener('pointerleave', releasePointer);
+      el.addEventListener('lostpointercapture', releasePointer);
 
       this._cleanups.push(() => {
         el.removeEventListener('pointerdown', onPointerDown);
         el.removeEventListener('pointerup', releasePointer);
         el.removeEventListener('pointercancel', releasePointer);
         el.removeEventListener('pointerleave', releasePointer);
+        el.removeEventListener('lostpointercapture', releasePointer);
       });
     }
 
@@ -194,14 +198,25 @@ export class InputManager {
         this._gyroSteerVal = 0;
         return;
       }
-      const gamma = typeof e.gamma === 'number' ? e.gamma : 0;
+      const angle = typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.angle === 'number'
+        ? screen.orientation.angle
+        : (typeof window !== 'undefined' && typeof window.orientation === 'number' ? window.orientation : 0);
+      const normAngle = ((angle % 360) + 360) % 360;
+      let tilt = 0;
+      if (normAngle === 90) {
+        tilt = typeof e.beta === 'number' ? e.beta : 0;
+      } else if (normAngle === 270) {
+        tilt = typeof e.beta === 'number' ? -e.beta : 0;
+      } else {
+        tilt = typeof e.gamma === 'number' ? e.gamma : 0;
+      }
       const dead = 4;
       const maxDeg = 28;
-      if (Math.abs(gamma) <= dead) {
+      if (Math.abs(tilt) <= dead) {
         this._gyroSteerVal = 0;
       } else {
         this._gyroSteerVal = clamp(
-          (Math.sign(gamma) * (Math.abs(gamma) - dead)) / (maxDeg - dead),
+          (Math.sign(tilt) * (Math.abs(tilt) - dead)) / (maxDeg - dead),
           -1,
           1,
         );
@@ -271,12 +286,18 @@ export class InputManager {
   clear() {
     this._keys.clear();
     this._touchPointers.clear();
+    for (const [el, set] of this._touchButtonPointers) {
+      set.clear();
+      el.classList?.remove('active', 'pressed');
+    }
     for (const key of Object.keys(this._touch)) {
       this._touch[key] = false;
     }
     this._gyroSteerVal = 0;
     this._itemHoldTime = [0, 0];
     this._prevItemDown = [false, false];
+    this._cameraTogglePending = [false, false];
+    this._pauseTogglePending = false;
   }
 
   setSplitScreen(enabled) {
@@ -290,7 +311,23 @@ export class InputManager {
     return val;
   }
 
+  pollPause() {
+    const k = this._keys;
+    const pads = this._pollRawGamepads();
+    const connected = [];
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i] && pads[i].connected) connected.push(pads[i]);
+    }
+    const gpStart = Boolean(connected[0]?.buttons?.[9]?.pressed);
+    const pauseDown = k.has('KeyP') || k.has('Escape') || gpStart;
+    if (pauseDown && !this._prevPauseDown) {
+      this._pauseTogglePending = true;
+    }
+    this._prevPauseDown = pauseDown;
+  }
+
   consumePauseToggle() {
+    this.pollPause();
     const val = this._pauseTogglePending;
     this._pauseTogglePending = false;
     return val;
@@ -358,9 +395,13 @@ export class InputManager {
       resetDown = k.has('Backspace');
     }
 
-    // Native Gamepad API polling (pad 0 -> P1, pad 1 -> P2 in split-screen)
+    // Native Gamepad API polling (connected pad 0 -> P1, connected pad 1 -> P2 in split-screen)
     const pads = this._pollRawGamepads();
-    const targetPad = split ? pads[idx] : pads.find((p) => p && p.connected);
+    const connectedPads = [];
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i] && pads[i].connected) connectedPads.push(pads[i]);
+    }
+    const targetPad = split ? connectedPads[idx] : connectedPads[0];
     if (targetPad && targetPad.connected) {
       const btns = targetPad.buttons || [];
       const axes = targetPad.axes || [];
@@ -385,14 +426,10 @@ export class InputManager {
       if (btns[5]?.pressed) itemDown = true;
       if (btns[8]?.pressed) rearView = true;
       if (btns[3]?.pressed) camDown = true;
-      if (idx === 0 && btns[9]?.pressed) this._pauseTogglePending = true;
     }
 
     if (idx === 0) {
-      const pauseDown = k.has('KeyP') || k.has('Escape');
-      const pauseEdge = pauseDown && !this._prevPauseDown;
-      if (pauseEdge) this._pauseTogglePending = true;
-      this._prevPauseDown = pauseDown;
+      this.pollPause();
     }
 
     // SR-01: Pressing Nitro automatically activates acceleration unless braking/reversing

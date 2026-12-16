@@ -134,6 +134,7 @@ export const DRIVERS = Object.freeze([
     name: 'Holly Claus',
     faction: FACTION_IDS.SANTAS,
     role: ROLE_IDS.SCOUT,
+    unlockCost: 480,
     suitColor: '#e11d48',
     trimColor: '#fde047',
     bio: 'High-speed gift courier with uncanny item-box instincts.',

@@ -56,6 +56,7 @@ export const CARS = Object.freeze([
     id: 'sleigh-runner-90',
     name: 'Sleigh Runner 90',
     price: 0,
+    defaultWrap: 'candy-crimson',
     visualArchetype: 'classic-sleigh',
     tagline: 'Balanced North Pole workhorse with forgiving drifts.',
     chassis: { width: 2.04, height: 0.78, length: 4.18 },
@@ -71,6 +72,7 @@ export const CARS = Object.freeze([
     id: 'tinsel-turbo-s',
     name: 'Tinsel Turbo S',
     price: 700,
+    defaultWrap: 'evergreen-tactical',
     visualArchetype: 'turbo-coupe',
     tagline: 'Featherweight twin-spool drift specialist built for hairpins.',
     chassis: { width: 1.98, height: 0.72, length: 4.08 },
@@ -86,6 +88,7 @@ export const CARS = Object.freeze([
     id: 'krampus-gt',
     name: 'Krampus GT',
     price: 1700,
+    defaultWrap: 'krampus-obsidian',
     visualArchetype: 'brawler-gt',
     tagline: 'Heavy ironclad battle bruiser that dominates Heavy Rams.',
     chassis: { width: 2.22, height: 0.90, length: 4.46 },
@@ -101,6 +104,7 @@ export const CARS = Object.freeze([
     id: 'polar-prototype',
     name: 'Polar Prototype',
     price: 3400,
+    defaultWrap: 'glacier-cobalt',
     visualArchetype: 'aero-prototype',
     tagline: 'Active-wing ice racer with razor-sharp downforce grip.',
     chassis: { width: 2.08, height: 0.68, length: 4.52 },
@@ -116,6 +120,7 @@ export const CARS = Object.freeze([
     id: 'blizzard-v12',
     name: 'Blizzard V12',
     price: 5200,
+    defaultWrap: 'blizzard-pearl',
     visualArchetype: 'hyper-v12',
     tagline: 'Twelve-cylinder snowstorm missile with blistering top end.',
     chassis: { width: 2.14, height: 0.74, length: 4.62 },
@@ -131,6 +136,7 @@ export const CARS = Object.freeze([
     id: 'north-star-x',
     name: 'North Star X',
     price: 7800,
+    defaultWrap: 'starlight-prism',
     visualArchetype: 'cosmic-x',
     tagline: 'Experimental aurora-reactor hyper-sleigh. Apex North Pole tech.',
     chassis: { width: 2.12, height: 0.70, length: 4.68 },
@@ -201,8 +207,9 @@ export function getUnderglowById(underglowId) {
  */
 export function getUpgradeCost(part, currentLevel = 1) {
   const track = UPGRADE_TRACKS[part];
-  if (!track || currentLevel >= MAX_UPGRADE_LEVEL || currentLevel < 1) return null;
-  return track.costs[currentLevel] ?? null;
+  const lvl = Math.floor(Number(currentLevel) || 0);
+  if (!track || lvl >= MAX_UPGRADE_LEVEL || lvl < 1) return null;
+  return track.costs[lvl] ?? null;
 }
 
 function clampLevel(lvl) {
@@ -252,18 +259,21 @@ export function getComputedCarSpecs(carId, upgrades = {}) {
     damping: Math.round(base.suspension.damping * UPGRADE_TRACKS.suspension.dampingCurve[susIdx]),
   };
 
+  const clampRating = (v) => Math.max(0, Math.min(100, Math.round(v)));
+  const nitroScore = nitroCapacity * nitroPowerMult;
   const ratings = {
-    speed: Math.min(100, Math.round(((topSpeedMps - 34) / 30) * 100)),
-    accel: Math.min(100, Math.round(((accelForce - 10000) / 14000) * 100)),
-    handling: Math.min(100, Math.round(((gripMult - 0.85) / 0.65) * 100)),
-    nitro: Math.min(100, Math.round(((nitroCapacity - 80) / 120) * 100)),
-    armor: Math.min(100, Math.round(((armorRating - 0.75) / 1.3) * 100)),
+    speed: clampRating(((topSpeedMps - 34) / 30) * 100),
+    accel: clampRating(((accelForce - 10000) / 14000) * 100),
+    handling: clampRating(((gripMult - 0.85) / 0.80) * 100),
+    nitro: clampRating(((nitroScore - 80) / 150) * 100),
+    armor: clampRating(((armorRating - 0.75) / 1.3) * 100),
   };
 
   return {
     id: base.id,
     name: base.name,
     price: base.price,
+    defaultWrap: base.defaultWrap || 'candy-crimson',
     visualArchetype: base.visualArchetype,
     chassis: { ...base.chassis },
     mass,

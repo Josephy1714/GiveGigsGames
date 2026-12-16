@@ -1351,6 +1351,8 @@ export function buildCarMesh(scene, carSpec = {}, customization = {}, shadowGen 
   return {
     root,
     bodyNode,
+    meshes,
+    materials,
     wheels,
     frontWheelPivots,
     spoiler,

@@ -232,6 +232,11 @@ export class ExploreWorldManager {
   }
 
   _award(amount, reason) {
+    const disc = this.saveManager?.data?.exploreDiscovered;
+    if (reason && Array.isArray(disc)) {
+      if (disc.includes(reason)) return;
+      disc.push(reason);
+    }
     this.coinsEarned += amount;
     if (this.saveManager?.data) {
       awardCoins(this.saveManager.data, amount, reason);
@@ -246,7 +251,7 @@ export class ExploreWorldManager {
     for (let v = 0; v < vehicles.length; v++) {
       const veh = vehicles[v];
       const vs = getVehState(veh);
-      if (!vs || vs.eliminated || !vs.position) continue;
+      if (!vs || vs.eliminated || !vs.position || !vs.isPlayer) continue;
 
       const mods = vs.driverId ? getDriverModifiers(vs.driverId) : null;
       const pickupMult = mods?.pickupRadiusMult ?? 1.0;
@@ -281,12 +286,8 @@ export class ExploreWorldManager {
             }
             this._award(lm.reward, `explore-landmark:${lm.id}`);
             const discoveredCount = this.landmarks.filter((l) => l.discovered).length;
-            this.audio?.playLapComplete?.(discoveredCount === this.landmarks.length);
+            this.audio?.playLapComplete?.(false);
             this.onToast?.(`📍 Discovered ${lm.name}! (${discoveredCount}/${this.landmarks.length} · +${lm.reward} 💰)`, 'gold', 2.8);
-            this.events?.emit?.(EVENT_TYPES.TOAST, {
-              text: `📍 Discovered ${lm.name}!`,
-              tone: 'gold',
-            });
             if (!this._jackpots.landmarks && discoveredCount === this.landmarks.length) {
               this._jackpots.landmarks = true;
               this._award(150, 'explore-all-landmarks');

@@ -90,19 +90,34 @@ export function applyVehicleBoost(vehicle, duration, mult = 1.25) {
  */
 export function querySurfaceHeight(pos, track = null, arena = null) {
   if (arena && typeof arena.getGroundHeightAt === 'function') {
-    const refY = Number.isFinite(pos?.y) ? pos.y : null;
-    return arena.getGroundHeightAt(pos.x, pos.z, refY);
+    const arenaRadius = Number.isFinite(arena.radius) ? arena.radius : 74;
+    if (!track || Math.hypot(pos?.x || 0, pos?.z || 0) <= arenaRadius + 6) {
+      const refY = Number.isFinite(pos?.y) ? pos.y : null;
+      return arena.getGroundHeightAt(pos.x, pos.z, refY);
+    }
   }
   if (track) {
+    const hasRefY = Number.isFinite(pos?.y);
     let bestProj = null;
+    let bestScore = Infinity;
     let bestHorizDist = Infinity;
 
-    if (typeof track.projectPoint === 'function') {
-      const mp = track.projectPoint(pos);
-      if (mp && mp.pos) {
-        bestProj = mp;
-        bestHorizDist = Math.hypot(pos.x - mp.pos.x, pos.z - mp.pos.z);
+    const consider = (proj) => {
+      if (!proj || !proj.pos) return;
+      const hDist = Math.hypot(pos.x - proj.pos.x, pos.z - proj.pos.z);
+      const bankOffsetY = (proj.binormal?.y || 0) * (proj.lateralOffset || 0);
+      const surfY = proj.pos.y + bankOffsetY;
+      const dy = hasRefY ? Math.abs(pos.y - surfY) : 0;
+      const score = hDist + dy * 1.35;
+      if (score < bestScore) {
+        bestScore = score;
+        bestProj = proj;
+        bestHorizDist = hDist;
       }
+    };
+
+    if (typeof track.projectPoint === 'function') {
+      consider(track.projectPoint(pos));
     }
 
     if (typeof track.getAllBranches === 'function' && typeof track.projectToBranch === 'function') {
@@ -111,24 +126,24 @@ export function querySurfaceHeight(pos, track = null, arena = null) {
         const bp = track.projectToBranch(branches[i].id, pos);
         if (!bp || !bp.pos) continue;
         const bDist = Math.hypot(pos.x - bp.pos.x, pos.z - bp.pos.z);
-        if (bDist <= (bp.halfWidth || 7) + 4.0 && bDist < bestHorizDist) {
-          bestProj = bp;
-          bestHorizDist = bDist;
+        if (bDist <= (bp.halfWidth || 7) + 4.0) {
+          consider(bp);
         }
       }
     }
 
     if (bestProj && bestProj.pos) {
       const hw = bestProj.halfWidth || 10;
+      const surfY = bestProj.pos.y + (bestProj.binormal?.y || 0) * (bestProj.lateralOffset || 0);
       if (bestHorizDist <= hw + 6.5) {
-        return bestProj.pos.y;
+        return surfY;
       }
     }
     if (typeof track.heightAt === 'function') {
       return track.heightAt(pos.x, pos.z);
     }
     if (bestProj && bestProj.pos) {
-      return bestProj.pos.y;
+      return bestProj.pos.y + (bestProj.binormal?.y || 0) * (bestProj.lateralOffset || 0);
     }
   }
   return arena?.floorY ?? 0;
@@ -203,6 +218,7 @@ export function stepDroppedPickups(drops, dt = FIXED_DT, options = {}) {
   for (let i = drops.length - 1; i >= 0; i--) {
     const drop = drops[i];
     if (!drop || drop.collected) {
+      if (drop?.mesh) drop.mesh.dispose();
       drops.splice(i, 1);
       continue;
     }
@@ -326,6 +342,7 @@ export function resolveCombatHit(targetVehicle, hit = {}, context = {}) {
       const absorbedBy = target.trailingItem;
       target.trailingItem = null;
       target.heldItem = null;
+      target.invulnTimer = Math.max(target.invulnTimer || 0, 0.55);
       const payload = {
         type: hit.type || 'hazard',
         attackerId,
@@ -341,6 +358,7 @@ export function resolveCombatHit(targetVehicle, hit = {}, context = {}) {
 
     if ((target.shieldTimer || 0) > 0) {
       target.shieldTimer = 0;
+      target.invulnTimer = Math.max(target.invulnTimer || 0, 0.55);
       const payload = {
         type: hit.type || 'hazard',
         attackerId,
@@ -367,8 +385,9 @@ export function resolveCombatHit(targetVehicle, hit = {}, context = {}) {
     target.empTimer = Math.max(target.empTimer || 0, hit.empDuration);
   }
   if (hit.spinOutDuration > 0) {
-    // Spin-out recovery grace prevents back-to-back stunlock over overlapping hazards
-    if ((target.spinOutGraceTimer || 0) > 0 && !hit.bypassSpinGrace) {
+    const inSpinGrace = (target.spinOutGraceTimer || 0) > 0 && !hit.bypassSpinGrace;
+    // Overlapping ground slicks respect spin-out recovery grace completely; weapon hits still deal damage/impulses
+    if (inSpinGrace && hit.type === 'eggnog_slick') {
       return {
         hit: false,
         absorbed: false,
@@ -376,28 +395,30 @@ export function resolveCombatHit(targetVehicle, hit = {}, context = {}) {
         reason: 'spin_out_grace',
       };
     }
-    const dur = hit.spinOutDuration * stunMult;
-    target.spinOutTimer = Math.max(target.spinOutTimer || 0, dur);
-    target.spinOutGraceTimer = Math.max(target.spinOutGraceTimer || 0, dur + 0.85);
-    // Damp forward speed & apply lateral/rotational kick
-    const speedDamp = hit.speedDamp ?? 0.55;
-    if (target.velocity) {
-      target.velocity.x *= speedDamp;
-      target.velocity.z *= speedDamp;
-    }
-    const body = targetVehicle?.aggregate?.body;
-    if (body?.getLinearVelocityToRef && body?.setLinearVelocity) {
-      const v = body.getLinearVelocity();
-      if (v) {
-        v.x *= speedDamp;
-        v.z *= speedDamp;
-        body.setLinearVelocity(v);
+    if (!inSpinGrace) {
+      const dur = hit.spinOutDuration * stunMult;
+      target.spinOutTimer = Math.max(target.spinOutTimer || 0, dur);
+      target.spinOutGraceTimer = Math.max(target.spinOutGraceTimer || 0, dur + 0.85);
+      // Damp forward speed & apply lateral/rotational kick
+      const speedDamp = hit.speedDamp ?? 0.55;
+      if (target.velocity) {
+        target.velocity.x *= speedDamp;
+        target.velocity.z *= speedDamp;
       }
-      if (body.setAngularVelocity) {
-        const av = body.getAngularVelocity?.();
-        if (av) {
-          av.y += (hit.spinYawRate ?? 7.5);
-          body.setAngularVelocity(av);
+      const body = targetVehicle?.aggregate?.body;
+      if (typeof body?.getLinearVelocity === 'function' && typeof body?.setLinearVelocity === 'function') {
+        const v = body.getLinearVelocity();
+        if (v) {
+          v.x *= speedDamp;
+          v.z *= speedDamp;
+          body.setLinearVelocity(v);
+        }
+        if (typeof body.setAngularVelocity === 'function') {
+          const av = body.getAngularVelocity?.();
+          if (av) {
+            av.y += (hit.spinYawRate ?? 7.5);
+            body.setAngularVelocity(av);
+          }
         }
       }
     }
@@ -466,6 +487,7 @@ export function resolveCombatHit(targetVehicle, hit = {}, context = {}) {
       isHeavyRam: false,
       instantKO: Boolean(hit.instantKO),
       bypassShield: Boolean(hit.bypassShield),
+      nonDamaging: Boolean(hit.nonDamaging),
       weapon: true,
     },
     attackerId,
@@ -625,11 +647,13 @@ export class HazardManager {
           z: position.z - fwd.z * 2.8,
         };
 
+    const fwdSpeed = Math.hypot(velocity.x || 0, velocity.z || 0);
+    const throwHorizSpeed = Math.max(24, fwdSpeed + 18);
     const launchVel = throwAhead
       ? {
-          x: (velocity.x || 0) * 0.5 + fwd.x * 24,
+          x: fwd.x * throwHorizSpeed,
           y: 7.5,
-          z: (velocity.z || 0) * 0.5 + fwd.z * 24,
+          z: fwd.z * throwHorizSpeed,
         }
       : { x: 0, y: 0, z: 0 };
 
@@ -637,6 +661,7 @@ export class HazardManager {
       id,
       type: 'eggnog_slick',
       ownerId,
+      ownerCleared: false,
       position: startPos,
       velocity: launchVel,
       settled: !throwAhead,
@@ -855,7 +880,7 @@ export class HazardManager {
         const r = (arena.radius ?? 55) * 0.7 * Math.sqrt(this._rand());
         const a = this._rand() * Math.PI * 2;
         if (this._rand() < 0.65) {
-          this.spawnFallingIcicle({ position: { x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r } });
+          this.spawnFallingIcicle({ position: { x: Math.cos(a) * r, y: null, z: Math.sin(a) * r } });
         } else {
           this.spawnBouncingSnowball({
             position: { x: Math.cos(a) * r, y: 5, z: Math.sin(a) * r },
@@ -868,7 +893,7 @@ export class HazardManager {
     // Decay spin-out recovery grace timers only when physics controller does not tick them
     for (let v = 0; v < vehicles.length; v++) {
       const veh = vehicles[v];
-      if (!context.tickStatusTimers && typeof veh?.step === 'function') continue;
+      if (context.skipStatusTimers || (!context.tickStatusTimers && typeof veh?.step === 'function')) continue;
       const vs = getVehicleState(veh);
       if (vs && (vs.spinOutGraceTimer || 0) > 0) {
         vs.spinOutGraceTimer = Math.max(0, vs.spinOutGraceTimer - stepDt);
@@ -891,6 +916,7 @@ export class HazardManager {
         slick.position.x += slick.velocity.x * stepDt;
         slick.position.y += slick.velocity.y * stepDt;
         slick.position.z += slick.velocity.z * stepDt;
+        clampPointToArena(slick.position, slick.velocity, arena, arena?.radius ?? 0, slick.radius * 0.5, 0.7);
         const groundY = querySurfaceHeight(slick.position, track, arena) + 0.05;
         if (slick.position.y <= groundY) {
           slick.position.y = groundY;
@@ -912,20 +938,28 @@ export class HazardManager {
         slick.mesh.visibility = remaining < 1.5 ? clamp(remaining / 1.5, 0.05, 1.0) : 1.0;
       }
 
-      // Trigger spin-out on vehicles entering the 4.5m radius (respecting recovery grace)
-      if (slick.age >= slick.armedDelay || slick.settled) {
+      // Trigger spin-out on vehicles entering the 4.5m radius once landed (respecting owner departure & recovery grace)
+      if (slick.settled && (slick.settleTime === 0 || slick.age >= slick.armedDelay)) {
         for (let v = 0; v < vehicles.length; v++) {
           const veh = vehicles[v];
           const vs = getVehicleState(veh);
           if (!vs || vs.eliminated || !vs.position) continue;
-          if (vs.id === slick.ownerId && slick.age < slick.armedDelay) continue;
-          if (slick.victimCooldowns.has(vs.id)) continue;
-          if ((vs.spinOutTimer || 0) > 0 || (vs.spinOutGraceTimer || 0) > 0) continue;
-
           const dx = vs.position.x - slick.position.x;
           const dz = vs.position.z - slick.position.z;
           const dy = Math.abs(vs.position.y - slick.position.y);
-          if (dx * dx + dz * dz <= slick.radius * slick.radius && dy <= 2.6) {
+          const distSq = dx * dx + dz * dz;
+          if (vs.id === slick.ownerId) {
+            if (!slick.ownerCleared) {
+              if (distSq > (slick.radius + 1.0) * (slick.radius + 1.0)) {
+                slick.ownerCleared = true;
+              }
+              if (slick.age < 1.2) continue;
+            }
+          }
+          if (slick.victimCooldowns.has(vs.id)) continue;
+          if ((vs.spinOutTimer || 0) > 0 || (vs.spinOutGraceTimer || 0) > 0) continue;
+
+          if (distSq <= slick.radius * slick.radius && dy <= 2.6) {
             slick.victimCooldowns.set(vs.id, 2.2);
             hitFn(
               veh,
@@ -957,7 +991,7 @@ export class HazardManager {
       if (ic.phase === 'warning') {
         if (ic.warnMesh) {
           const pulse = 0.85 + Math.sin(ic.timer * 14) * 0.15;
-          ic.warnMesh.scaling.set(pulse, pulse, 1);
+          ic.warnMesh.scaling.set(pulse, 1, pulse);
         }
         if (ic.timer >= ic.warningTime) {
           ic.phase = 'falling';
@@ -1071,22 +1105,24 @@ export class HazardManager {
       vehicles,
     });
 
-    for (let i = 0; i < collected.length; i++) {
-      const { drop, state: collector } = collected[i];
-      if (drop.kind === 'ornament') {
-        collector.ornaments = (collector.ornaments || 0) + 1;
-      } else if (drop.kind === 'gift') {
-        collector.presents = (collector.presents || 0) + 1;
-        collector.score = (collector.score || 0) + 1;
-      } else if (drop.kind === 'coin') {
-        collector.coinsCollected = (collector.coinsCollected || 0) + 1;
-        collector.coins = clamp((collector.coins || 0) + 1, 0, 10);
-      } else if (drop.kind === 'crown') {
-        collector.hasCrown = true;
-        events?.emit?.(EVENT_TYPES.CROWN_CHANGE, {
-          holderId: collector.id,
-          previousHolderId: null,
-        });
+    if (!deferModeRules) {
+      for (let i = 0; i < collected.length; i++) {
+        const { drop, state: collector } = collected[i];
+        if (drop.kind === 'ornament') {
+          collector.ornaments = (collector.ornaments || 0) + 1;
+        } else if (drop.kind === 'gift') {
+          collector.presents = (collector.presents || 0) + 1;
+          collector.score = (collector.score || 0) + 1;
+        } else if (drop.kind === 'coin') {
+          collector.coinsCollected = (collector.coinsCollected || 0) + 1;
+          collector.coins = clamp((collector.coins || 0) + 1, 0, 10);
+        } else if (drop.kind === 'crown') {
+          collector.hasCrown = true;
+          events?.emit?.(EVENT_TYPES.CROWN_CHANGE, {
+            holderId: collector.id,
+            previousHolderId: null,
+          });
+        }
       }
     }
 
@@ -1116,6 +1152,7 @@ export class HazardManager {
     this.icicles.length = 0;
     this.snowballs.length = 0;
     this.drops.length = 0;
+    this._envTimer = 0;
   }
 
   dispose() {

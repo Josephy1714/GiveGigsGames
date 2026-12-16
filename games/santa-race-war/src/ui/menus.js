@@ -146,6 +146,7 @@ export class MenuController {
       },
       modeGrid: this._byId('mode-grid'),
       matchOptions: this._byId('match-options'),
+      optGroupPlayers: this._byId('opt-group-players'),
       optGroupTrack: this._byId('opt-group-track'),
       optGroupDifficulty: this._byId('opt-group-difficulty'),
       optGroupReverse: this._byId('opt-group-reverse'),
@@ -281,12 +282,12 @@ export class MenuController {
     }
 
     if (this._els.p2DriverSelect) {
-      this._els.p2DriverSelect.addEventListener('change', () => {
+      this._on(this._els.p2DriverSelect, 'change', () => {
         this._matchConfig.p2DriverId = this._els.p2DriverSelect.value;
       });
     }
     if (this._els.p2CarSelect) {
-      this._els.p2CarSelect.addEventListener('change', () => {
+      this._on(this._els.p2CarSelect, 'change', () => {
         this._matchConfig.p2CarId = this._els.p2CarSelect.value;
       });
     }
@@ -313,12 +314,15 @@ export class MenuController {
       mode === MODE_IDS.BLIZZARD_DERBY;
     const isExplore = mode === MODE_IDS.FREE_ROAM;
     const isTimeTrial = mode === MODE_IDS.TIME_TRIAL;
+    const isEndless = mode === MODE_IDS.ENDLESS;
 
     if (this._els.optGroupTrack) this._els.optGroupTrack.hidden = isBattle || isExplore;
-    if (this._els.optGroupDifficulty) this._els.optGroupDifficulty.hidden = isExplore || isTimeTrial;
+    if (this._els.optGroupPlayers) this._els.optGroupPlayers.hidden = isTimeTrial;
+    if (this._els.optGroupDifficulty) this._els.optGroupDifficulty.hidden = isExplore || isTimeTrial || isEndless;
     if (this._els.optGroupReverse) this._els.optGroupReverse.hidden = isBattle || isExplore;
     if (this._els.optGroupItems) this._els.optGroupItems.hidden = isTimeTrial;
-    if (this._els.optGroupRacers) this._els.optGroupRacers.hidden = isExplore || isTimeTrial;
+    if (this._els.optGroupRacers) this._els.optGroupRacers.hidden = isExplore || isTimeTrial || isEndless;
+    if (this._els.p2SetupRow) this._els.p2SetupRow.hidden = isTimeTrial || !this._matchConfig.splitScreen;
 
     if (this._els.btnLaunch) {
       this._els.btnLaunch.textContent = isExplore
@@ -332,8 +336,9 @@ export class MenuController {
   }
 
   _renderP2Selectors() {
+    const isTimeTrial = this._matchConfig.modeId === MODE_IDS.TIME_TRIAL;
     if (this._els.p2SetupRow) {
-      this._els.p2SetupRow.hidden = !this._matchConfig.splitScreen;
+      this._els.p2SetupRow.hidden = isTimeTrial || !this._matchConfig.splitScreen;
     }
     if (this._els.p2DriverSelect && this._els.p2DriverSelect.options.length === 0) {
       this._els.p2DriverSelect.innerHTML = DRIVERS.map((d) => (
@@ -352,7 +357,7 @@ export class MenuController {
     if (!save.carCustomizations) save.carCustomizations = {};
     if (!save.carCustomizations[carId]) {
       save.carCustomizations[carId] = {
-        wrapId: 'candy-crimson',
+        wrapId: getCarById(carId)?.defaultWrap || 'candy-crimson',
         wheelId: 'alloy-star',
         underglowId: 'frost-cyan',
         upgrades: { engine: 1, tires: 1, nitro: 1, suspension: 1, armor: 1 },
@@ -654,7 +659,7 @@ export class MenuController {
         const unlocked = this._hasCosmeticUnlocked(w.id, w.price);
         const active = custom.wrapId === w.id;
         const title = unlocked ? w.name : `${w.name} (${w.price} 💰)`;
-        return `<button type="button" class="swatch-btn ${active ? 'active' : ''}" data-wrap-id="${w.id}" title="${title}" aria-label="${title}" style="--sw: linear-gradient(135deg, ${w.primary} 55%, ${w.secondary} 55%)"></button>`;
+        return `<button type="button" class="swatch-btn ${active ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-wrap-id="${w.id}" title="${title}" aria-label="${title}" style="--sw: linear-gradient(135deg, ${w.primary} 55%, ${w.secondary} 55%)"></button>`;
       }).join('');
     }
 
@@ -908,6 +913,10 @@ export class MenuController {
     if (this._els.resultsTitle) {
       if (summary.modeId === MODE_IDS.FREE_ROAM) {
         this._els.resultsTitle.textContent = 'NORTH POLE EXPLORATION COMPLETE!';
+      } else if (summary.modeId === MODE_IDS.TIME_TRIAL) {
+        this._els.resultsTitle.textContent = summary.medal
+          ? `${String(summary.medal).toUpperCase()} MEDAL!`
+          : 'TIME TRIAL COMPLETE!';
       } else if (summary.splitScreen && summary.p2Rank) {
         const p1r = rank;
         const p2r = summary.p2Rank;
@@ -969,7 +978,7 @@ export class MenuController {
               <td><span class="medal-badge ${medalCls}">${medal}</span> ${formatRank(pos)}</td>
               <td>${r.driverName || r.name || 'Racer'}</td>
               <td>${r.carName || 'Sleigh'}</td>
-              <td>${r.scoreText || (r.finishTime ? formatTime(r.finishTime) : '--')}</td>
+              <td>${r.scoreText || (r.finishTime ? formatTime(r.finishTime) : (r.score !== undefined && r.score !== '' ? r.score : '--'))}</td>
               <td>${r.kos || 0}</td>
             </tr>`;
           }).join('')}

@@ -139,6 +139,7 @@ export class SynthAudio {
     this._surfacePhase = 0;
     this._unsubs = [];
     this._unlockCleanup = null;
+    this._visCleanup = null;
   }
 
   _getAudioContextClass() {
@@ -274,11 +275,21 @@ export class SynthAudio {
     if (!target || typeof target.addEventListener !== 'function') return () => {};
     if (this._unlockCleanup) return this._unlockCleanup;
 
-    const handler = () => {
-      this.unlock();
+    const cleanupUnlock = () => {
       if (this._unlockCleanup) {
         this._unlockCleanup();
         this._unlockCleanup = null;
+      }
+    };
+
+    const handler = () => {
+      this.unlock();
+      if (this._ctx?.state === 'running') {
+        cleanupUnlock();
+      } else if (typeof this._ctx?.resume === 'function') {
+        this._ctx.resume().then(() => {
+          if (this._ctx?.state === 'running') cleanupUnlock();
+        }).catch(() => {});
       }
     };
     const events = ['pointerdown', 'keydown', 'touchstart'];
@@ -286,6 +297,21 @@ export class SynthAudio {
     this._unlockCleanup = () => {
       for (const ev of events) target.removeEventListener(ev, handler);
     };
+
+    if (!this._visCleanup && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      const onVis = () => {
+        if (!this._ctx) return;
+        if (document.hidden) {
+          this.stopContinuous();
+          this._ctx.suspend?.().catch?.(() => {});
+        } else if (this._unlocked && !this._muted) {
+          this._ctx.resume?.().catch?.(() => {});
+        }
+      };
+      document.addEventListener('visibilitychange', onVis);
+      this._visCleanup = () => document.removeEventListener('visibilitychange', onVis);
+    }
+
     return this._unlockCleanup;
   }
 
@@ -367,14 +393,18 @@ export class SynthAudio {
       nitroActive: boosting,
     });
 
-    // Smooth gear-shift rev drop on upshift / subtle blip on downshift
-    if (baseEng.gear > this._prevGear && speedKmh > 25) {
-      this._shiftDip = 0.22;
-      if (active && !this._muted && this._ctx?.state === 'running') {
-        this._noiseBurst(0.045, 760, 'lowpass', 0.06);
+    // Smooth gear-shift rev drop on upshift / subtle blip on downshift (skip while paused/muted/inactive)
+    if (active && !this._muted && !this._musicState.paused) {
+      if (baseEng.gear > this._prevGear && speedKmh > 25) {
+        this._shiftDip = 0.22;
+        if (this._ctx?.state === 'running') {
+          this._noiseBurst(0.045, 760, 'lowpass', 0.06);
+        }
+      } else if (baseEng.gear < this._prevGear && speedKmh > 25) {
+        this._shiftDip = -0.09;
       }
-    } else if (baseEng.gear < this._prevGear && speedKmh > 25) {
-      this._shiftDip = -0.09;
+    } else {
+      this._shiftDip = 0;
     }
     this._prevGear = baseEng.gear;
     this._shiftDip *= Math.max(0, 1 - dt * 5.4);
@@ -461,6 +491,7 @@ export class SynthAudio {
     const ctx = this._ctx;
     if (!ctx || ctx.state !== 'running' || this._muted) return;
     const start = (ctx.currentTime || 0) + delay;
+    const safeGain = Math.max(0.0002, Number(gainVal) || 0.0002);
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = type;
@@ -469,7 +500,7 @@ export class SynthAudio {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), start + dur);
     }
     g.gain.setValueAtTime(0.0001, start);
-    g.gain.linearRampToValueAtTime(gainVal, start + 0.012);
+    g.gain.linearRampToValueAtTime(safeGain, start + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.connect(g);
     const targetBus = bus === 'ambient'
@@ -478,6 +509,10 @@ export class SynthAudio {
         ? this._musicGain
         : this._sfxGain;
     g.connect(targetBus);
+    osc.onended = () => {
+      osc.disconnect?.();
+      g.disconnect?.();
+    };
     osc.start(start);
     osc.stop(start + dur + 0.025);
   }
@@ -487,6 +522,7 @@ export class SynthAudio {
     if (!ctx || ctx.state !== 'running' || this._muted) return;
     const start = (ctx.currentTime || 0) + delay;
     const atk = Math.min(attackSec, dur * 0.42);
+    const safeGain = Math.max(0.0002, Number(gainVal) || 0.0002);
     const osc = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const g = ctx.createGain();
@@ -495,12 +531,17 @@ export class SynthAudio {
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(cutoffHz, start);
     g.gain.setValueAtTime(0.0001, start);
-    g.gain.linearRampToValueAtTime(gainVal, start + atk);
+    g.gain.linearRampToValueAtTime(safeGain, start + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.connect(filter);
     filter.connect(g);
     const targetBus = bus === 'ambient' ? (this._ambientGain || this._musicGain) : this._musicGain;
     g.connect(targetBus);
+    osc.onended = () => {
+      osc.disconnect?.();
+      filter.disconnect?.();
+      g.disconnect?.();
+    };
     osc.start(start);
     osc.stop(start + dur + 0.05);
   }
@@ -509,17 +550,23 @@ export class SynthAudio {
     const ctx = this._ctx;
     if (!ctx || ctx.state !== 'running' || this._muted || !this._tireSrc?.buffer) return;
     const start = (ctx.currentTime || 0) + delay;
+    const safeGain = Math.max(0.0002, Number(gainVal) || 0.0002);
     const src = ctx.createBufferSource();
     src.buffer = this._tireSrc.buffer;
     const filter = ctx.createBiquadFilter();
     filter.type = filterType;
     filter.frequency.setValueAtTime(filterFreq, start);
     const g = ctx.createGain();
-    g.gain.setValueAtTime(gainVal, start);
+    g.gain.setValueAtTime(safeGain, start);
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     src.connect(filter);
     filter.connect(g);
     g.connect(bus === 'music' ? this._musicGain : this._sfxGain);
+    src.onended = () => {
+      src.disconnect?.();
+      filter.disconnect?.();
+      g.disconnect?.();
+    };
     src.start(start);
     src.stop(start + dur + 0.02);
   }
@@ -906,6 +953,10 @@ export class SynthAudio {
     if (this._unlockCleanup) {
       this._unlockCleanup();
       this._unlockCleanup = null;
+    }
+    if (this._visCleanup) {
+      this._visCleanup();
+      this._visCleanup = null;
     }
     if (this._ctx && typeof this._ctx.close === 'function') {
       this._ctx.close().catch(() => {});

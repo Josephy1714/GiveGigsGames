@@ -92,6 +92,12 @@ export class BattleAIController {
     this.lastUtilities = {};
   }
 
+  setDifficulty(difficulty) {
+    if (difficulty === 'rookie' || difficulty === 'pro' || difficulty === 'ace') {
+      this.difficulty = difficulty;
+    }
+  }
+
   /**
    * Cast 3-ray whiskers (-35 deg, 0 deg, +35 deg) against arena walls & pillars.
    */
@@ -397,6 +403,10 @@ export class BattleAIController {
 
     const stepDt = Math.max(1 / 120, dt || 1 / 60);
     this._itemCooldown = Math.max(0, this._itemCooldown - stepDt);
+    if (s.eliminated) return out;
+
+    const throttleScale = this.difficulty === 'rookie' ? 0.86 : this.difficulty === 'ace' ? 1.0 : 0.94;
+    const itemCooldownBase = this.difficulty === 'rookie' ? 1.35 : this.difficulty === 'ace' ? 0.55 : 0.75;
 
     const pos = s.position || { x: 0, y: 1.2, z: 0 };
     const forward = normalizeTo({ x: 0, y: 0, z: 1 }, s.forward || { x: 0, y: 0, z: 1 });
@@ -439,10 +449,10 @@ export class BattleAIController {
     const dz = navTarget.z - pos.z;
     const localRight = dx * right.x + dy * right.y + dz * right.z;
     const localForward = dx * forward.x + dy * forward.y + dz * forward.z;
-    const angleError = Math.atan2(localRight, Math.max(0.25, localForward));
+    const angleError = Math.atan2(localRight, localForward);
 
     let steer = clamp(angleError * 1.85, -1, 1);
-    let throttle = 0.94;
+    let throttle = localForward < -0.5 ? throttleScale * 0.72 : throttleScale;
     let brake = 0;
 
     // 4. 3-ray whiskers (-35, 0, +35) obstacle/wall avoidance
@@ -477,7 +487,7 @@ export class BattleAIController {
       const item = s.heldItem;
       if (DEFENSIVE_ITEMS.has(item)) {
         out.itemPress = true;
-        this._itemCooldown = 0.75;
+        this._itemCooldown = itemCooldownBase;
       } else if (OFFENSIVE_ITEMS.has(item) && evalRes.nearestRival) {
         const rp = evalRes.nearestRival.position;
         if (rp) {
@@ -492,7 +502,7 @@ export class BattleAIController {
             item === ITEM_IDS.BLIZZARD_TWISTER;
           if ((isAoe && rDist < 16) || (!isAoe && rDist < 42 && fwdDot > 0.65)) {
             out.itemPress = true;
-            this._itemCooldown = 0.75;
+            this._itemCooldown = itemCooldownBase;
           }
         }
       }

@@ -84,14 +84,31 @@ export function stepPhysics(scene, dt = FIXED_DT) {
  */
 export function teleportBody(plugin, aggregate, pos, quat, linVel, angVel) {
   const body = aggregate?.body ?? aggregate;
-  if (!body) return;
+  if (!body || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(pos.z)) return;
 
-  const targetQuat = quat ?? { x: 0, y: 0, z: 0, w: 1 };
-  const targetLinVel = linVel ?? { x: 0, y: 0, z: 0 };
-  const targetAngVel = angVel ?? { x: 0, y: 0, z: 0 };
+  const rawQuat = quat ?? { x: 0, y: 0, z: 0, w: 1 };
+  const qx = Number.isFinite(rawQuat.x) ? rawQuat.x : 0;
+  const qy = Number.isFinite(rawQuat.y) ? rawQuat.y : 0;
+  const qz = Number.isFinite(rawQuat.z) ? rawQuat.z : 0;
+  const qw = Number.isFinite(rawQuat.w) ? rawQuat.w : 1;
+  const qLen = Math.hypot(qx, qy, qz, qw);
+  const targetQuat = qLen > 1e-6
+    ? { x: qx / qLen, y: qy / qLen, z: qz / qLen, w: qw / qLen }
+    : { x: 0, y: 0, z: 0, w: 1 };
+  const targetLinVel = linVel && Number.isFinite(linVel.x) && Number.isFinite(linVel.y) && Number.isFinite(linVel.z)
+    ? linVel
+    : { x: 0, y: 0, z: 0 };
+  const targetAngVel = angVel && Number.isFinite(angVel.x) && Number.isFinite(angVel.y) && Number.isFinite(angVel.z)
+    ? angVel
+    : { x: 0, y: 0, z: 0 };
 
   const prevDisablePreStep = body.disablePreStep;
-  body.disablePreStep = true;
+  const hpBodyId = body._pluginData?.hpBodyId;
+  const hknp = plugin?._hknp;
+  const hasDirectHp = Boolean(hpBodyId && hknp?.HP_Body_SetQTransform);
+  if (hasDirectHp) {
+    body.disablePreStep = true;
+  }
 
   try {
     const node = body.transformNode ?? aggregate?.transformNode;
@@ -118,10 +135,7 @@ export function teleportBody(plugin, aggregate, pos, quat, linVel, angVel) {
       }
     }
 
-    const hpBodyId = body._pluginData?.hpBodyId;
-    const hknp = plugin?._hknp;
-
-    if (hpBodyId && hknp?.HP_Body_SetQTransform) {
+    if (hasDirectHp) {
       const origin = body._pluginData?.worldRegion?.floatingOrigin ?? { x: 0, y: 0, z: 0 };
       const qTransform = [
         [pos.x - origin.x, pos.y - origin.y, pos.z - origin.z],
@@ -131,10 +145,17 @@ export function teleportBody(plugin, aggregate, pos, quat, linVel, angVel) {
       hknp.HP_Body_SetLinearVelocity(hpBodyId, [targetLinVel.x, targetLinVel.y, targetLinVel.z]);
       hknp.HP_Body_SetAngularVelocity(hpBodyId, [targetAngVel.x, targetAngVel.y, targetAngVel.z]);
     } else {
+      body.disablePreStep = false;
+      body.setTargetTransform?.(
+        new Vector3(pos.x, pos.y, pos.z),
+        new Quaternion(targetQuat.x, targetQuat.y, targetQuat.z, targetQuat.w)
+      );
       body.setLinearVelocity?.(new Vector3(targetLinVel.x, targetLinVel.y, targetLinVel.z));
       body.setAngularVelocity?.(new Vector3(targetAngVel.x, targetAngVel.y, targetAngVel.z));
     }
   } finally {
-    body.disablePreStep = prevDisablePreStep;
+    if (hasDirectHp) {
+      body.disablePreStep = prevDisablePreStep;
+    }
   }
 }

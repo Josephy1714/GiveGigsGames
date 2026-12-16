@@ -322,16 +322,38 @@ export class InteractablesManager {
     const samples = extractTrackSamples(track);
     if (samples.length === 0) return;
 
-    // 1. Item Box rows (4 clusters around the circuit)
-    const boxRows = [0.14, 0.38, 0.62, 0.86];
-    for (const t of boxRows) {
-      const s = getSampleAtNormalizedT(samples, t);
-      if (!s) continue;
-      for (const lat of [-4.2, -1.4, 1.4, 4.2]) {
-        const x = s.pos.x + s.binormal.x * lat;
-        const y = s.pos.y + 1.15;
-        const z = s.pos.z + s.binormal.z * lat;
-        this.spawnItemBox(x, y, z);
+    // 1. Item Box rows (skip when itemsEnabled === false; respect track.itemBoxes & banking)
+    if (options.itemsEnabled !== false) {
+      if (Array.isArray(track?.itemBoxes) && track.itemBoxes.length > 0) {
+        for (const row of track.itemBoxes) {
+          const s = typeof track.sampleAtT === 'function'
+            ? track.sampleAtT(row.t)
+            : getSampleAtNormalizedT(samples, row.t);
+          if (!s) continue;
+          const count = Math.max(1, row.count || 4);
+          const spread = row.spread ?? 12;
+          const n = s.normal || { x: 0, y: 1, z: 0 };
+          for (let c = 0; c < count; c++) {
+            const lat = count > 1 ? lerp(-spread * 0.5, spread * 0.5, c / (count - 1)) : 0;
+            const x = s.pos.x + s.binormal.x * lat + n.x * 1.15;
+            const y = s.pos.y + (s.binormal?.y || 0) * lat + n.y * 1.15;
+            const z = s.pos.z + s.binormal.z * lat + n.z * 1.15;
+            this.spawnItemBox(x, y, z);
+          }
+        }
+      } else {
+        const boxRows = [0.14, 0.38, 0.62, 0.86];
+        for (const t of boxRows) {
+          const s = getSampleAtNormalizedT(samples, t);
+          if (!s) continue;
+          const n = s.normal || { x: 0, y: 1, z: 0 };
+          for (const lat of [-4.2, -1.4, 1.4, 4.2]) {
+            const x = s.pos.x + s.binormal.x * lat + n.x * 1.15;
+            const y = s.pos.y + (s.binormal?.y || 0) * lat + n.y * 1.15;
+            const z = s.pos.z + s.binormal.z * lat + n.z * 1.15;
+            this.spawnItemBox(x, y, z);
+          }
+        }
       }
     }
 
@@ -399,10 +421,11 @@ export class InteractablesManager {
         const s = getSampleAtNormalizedT(samples, baseT + k * 0.008);
         if (!s) continue;
         const lat = Math.sin(k * 0.5) * 2.8;
+        const n = s.normal || { x: 0, y: 1, z: 0 };
         this.spawnCoin(
-          s.pos.x + s.binormal.x * lat,
-          s.pos.y + 0.85,
-          s.pos.z + s.binormal.z * lat,
+          s.pos.x + s.binormal.x * lat + n.x * 0.85,
+          s.pos.y + (s.binormal?.y || 0) * lat + n.y * 0.85,
+          s.pos.z + s.binormal.z * lat + n.z * 0.85,
           'coin'
         );
       }
@@ -438,9 +461,12 @@ export class InteractablesManager {
       }
     }
 
-    // 6. North Pole Express Toy Train level-crossing along Sector 3
-    const crossingT = options.trainCrossingT ?? track?.trainCrossingT ?? 0.72;
-    const crossSample = getSampleAtNormalizedT(samples, crossingT);
+    // 6. North Pole Express Toy Train level-crossing outside cavern/connector junctions
+    const defaultCrossingT = track?.id === 'north-pole-gp' ? 0.78 : 0.72;
+    const crossingT = options.trainCrossingT ?? track?.trainCrossingT ?? defaultCrossingT;
+    const crossSample = typeof track?.sampleAtT === 'function'
+      ? track.sampleAtT(crossingT)
+      : getSampleAtNormalizedT(samples, crossingT);
     if (crossSample) {
       this.spawnTrainCrossing(crossSample);
     }
@@ -451,30 +477,35 @@ export class InteractablesManager {
     const floorY = arena.floorY || 0;
 
     // 1. Item Boxes (use detailed arena node definitions when provided)
-    if (Array.isArray(arena.itemBoxes) && arena.itemBoxes.length > 0) {
-      for (let i = 0; i < arena.itemBoxes.length; i++) {
-        const b = arena.itemBoxes[i];
-        this.spawnItemBox(b.x, b.y, b.z);
-      }
-    } else {
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const r = i % 2 === 0 ? radius * 0.52 : radius * 0.28;
-        this.spawnItemBox(Math.cos(a) * r, floorY + 1.15, Math.sin(a) * r);
+    if (options.itemsEnabled !== false) {
+      if (Array.isArray(arena.itemBoxes) && arena.itemBoxes.length > 0) {
+        for (let i = 0; i < arena.itemBoxes.length; i++) {
+          const b = arena.itemBoxes[i];
+          this.spawnItemBox(b.x, b.y, b.z);
+        }
+      } else {
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const r = i % 2 === 0 ? radius * 0.52 : radius * 0.28;
+          this.spawnItemBox(Math.cos(a) * r, floorY + 1.15, Math.sin(a) * r);
+        }
       }
     }
 
     // 2. Boost Pads
     this.addArenaBoostPads(arena);
 
-    // 3. Stunt Ramps
+    // 3. Stunt Ramp trigger zones (arenaLaunchRamps already provides the smooth Havok ramp geometry)
     if (Array.isArray(arena.ramps) && arena.ramps.length > 0) {
       for (let i = 0; i < arena.ramps.length; i++) {
         const r = arena.ramps[i];
         const rx = lerp(r.start.x, r.end.x, 0.78);
-        const ry = lerp(r.start.y, r.end.y, 0.78);
         const rz = lerp(r.start.z, r.end.z, 0.78);
-        this.spawnStuntRamp(rx, ry, rz, r.yaw || 0);
+        const u = 0.78;
+        const ease = 0.2;
+        const rise = u > 1 - ease ? 1 - ease - (1 - u) ** 2 / (2 * ease) : u - ease * 0.5;
+        const ry = r.start.y + (r.end.y - r.start.y) * rise / (1 - ease);
+        this.spawnStuntRamp(rx, ry, rz, r.yaw || 0, { triggerOnly: true });
       }
     } else {
       this.spawnStuntRamp(-12, floorY, 0, Math.PI / 2);
@@ -807,7 +838,7 @@ export class InteractablesManager {
       chevrons: [],
     };
 
-    if (this.scene) {
+    if (this.scene && !opts.triggerOnly) {
       const node = new TransformNode(`stuntRamp_${this.stuntRamps.length}`, this.scene);
       node.parent = this.root;
       node.position.set(x, y, z);
@@ -1030,7 +1061,7 @@ export class InteractablesManager {
       const crossRoot = new TransformNode('trainCrossingRoot', this.scene);
       crossRoot.parent = this.root;
       crossRoot.position.set(pos.x, pos.y, pos.z);
-      crossRoot.rotation.y = yaw;
+      this._orientNodeToSample(crossRoot, sample, yaw);
 
       // Railway track bed across the road
       const trackWidth = this.trainConfig.crossingWidth + 14;
@@ -1272,10 +1303,12 @@ export class InteractablesManager {
         const vs = resolveVehicleState(veh);
         if (!vs || vs.eliminated || !vs.position) continue;
         const vid = resolveVehicleId(veh, vs);
+        const pickMult = veh?.driverStats?.pickupRadiusMult ?? vs?.driverStats?.pickupRadiusMult ?? 1.0;
+        const pickR = 2.65 * pickMult;
         const dx = vs.position.x - box.x;
         const dy = vs.position.y - box.y;
         const dz = vs.position.z - box.z;
-        if (dx * dx + dz * dz < 2.65 * 2.65 && Math.abs(dy) < 2.4) {
+        if (dx * dx + dz * dz < pickR * pickR && Math.abs(dy) < 2.4) {
           box.active = false;
           box.respawnTimer = this.itemBoxRespawnSec;
           this._setItemBoxVisible(box, false);
@@ -1337,8 +1370,9 @@ export class InteractablesManager {
         const dx = vs.position.x - p.x;
         const dy = vs.position.y - p.y;
         const dz = vs.position.z - p.z;
-        const basePick = p.kind === 'present' ? 2.75 : 2.1;
-        const magnetBonus = vs.magnetTimer && vs.magnetTimer > 0 ? 5.2 : basePick;
+        const pickMult = veh?.driverStats?.pickupRadiusMult ?? vs?.driverStats?.pickupRadiusMult ?? 1.0;
+        const basePick = (p.kind === 'present' ? 2.75 : 2.1) * pickMult;
+        const magnetBonus = vs.magnetTimer && vs.magnetTimer > 0 ? 5.2 * pickMult : basePick;
         if (dx * dx + dy * dy + dz * dz < magnetBonus * magnetBonus) {
           p.active = false;
           p.magnetOwnerId = null;
@@ -1453,13 +1487,15 @@ export class InteractablesManager {
       if (upY < 0.62 || distSq > 4 || sm.node.position.y < sm.homeY - 4) {
         sm.active = false;
         sm.respawnTimer = this.propRespawnSec;
-        sm.node.setEnabled?.(false);
-        const children = sm.node.getChildMeshes?.() || [];
-        for (let c = 0; c < children.length; c++) children[c].isVisible = false;
         if (sm.aggregate?.body) {
           sm.aggregate.body.setLinearVelocity(Vector3.Zero());
           sm.aggregate.body.setAngularVelocity(Vector3.Zero());
         }
+        sm.node.position.set(sm.homeX, -999, sm.homeZ);
+        sm.node.isVisible = false;
+        sm.node.setEnabled?.(false);
+        const children = sm.node.getChildMeshes?.() || [];
+        for (let c = 0; c < children.length; c++) children[c].isVisible = false;
       }
     }
 
@@ -1545,8 +1581,8 @@ export class InteractablesManager {
     if (this.train) {
       if (this.train.gates) {
         for (const g of this.train.gates) {
-          // Open = raised (~1.25 rad), Closed = horizontal (0 rad)
-          const openAngle = g.side * 1.25;
+          // Open = raised upward (-g.side * 1.25), Closed = horizontal (0 rad)
+          const openAngle = -g.side * 1.25;
           g.pivot.rotation.z = lerp(openAngle, 0, trainState.gateClosedRatio);
         }
       }
@@ -1557,8 +1593,9 @@ export class InteractablesManager {
         }
       }
       if (this.train.trainNode) {
-        this.train.trainNode.setEnabled(trainState.trainVisible);
         this.train.trainNode.position.x = trainState.lateralOffset;
+        this.train.trainNode.position.y = trainState.trainVisible ? 0.1 : -999;
+        this.train.trainNode.setEnabled(trainState.trainVisible);
       }
       if (this.train.headlightCone) {
         this.train.headlightCone.isVisible = trainState.trainVisible;
@@ -1651,6 +1688,16 @@ export class InteractablesManager {
       this.root.dispose();
       this.root = null;
     }
+    this.itemBoxes.length = 0;
+    this.coins.length = 0;
+    this.presents.length = 0;
+    this.boostPads.length = 0;
+    this.stuntRamps.length = 0;
+    this.snowmen.length = 0;
+    this.giftStacks.length = 0;
+    this.train = null;
+    this._mats = null;
+    this._boostWaveMats = null;
     this._cooldowns.clear();
   }
 }

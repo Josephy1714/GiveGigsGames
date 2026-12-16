@@ -149,6 +149,7 @@ export class RaceAIController {
 
     const stepDt = Math.max(1 / 120, dt || 1 / 60);
     this._itemCooldown = Math.max(0, this._itemCooldown - stepDt);
+    if (s.eliminated) return out;
 
     const pos = s.position || { x: 0, y: 0, z: 0 };
     const forward = normalizeTo({ x: 0, y: 0, z: 1 }, s.forward || { x: 0, y: 0, z: 1 });
@@ -361,7 +362,15 @@ export class RaceAIController {
     const toZ = aimPos.z - pos.z;
     const localRight = toX * right.x + toY * right.y + toZ * right.z;
     const localForward = toX * forward.x + toY * forward.y + toZ * forward.z;
-    const angleError = Math.atan2(localRight, Math.max(0.5, localForward));
+    const angleError = Math.atan2(localRight, localForward);
+
+    if (localForward < -0.5) {
+      out.steer = localRight >= 0 ? 1 : -1;
+      out.throttle = Math.max(0.55, rb.throttleCap * 0.72);
+      out.brake = 0;
+      out.drift = speedMps > 12;
+      return out;
+    }
 
     out.steer = clamp(angleError * this.profile.steerGain, -1, 1);
 
@@ -507,7 +516,10 @@ export class RaceAIController {
     }
 
     if (item === ITEM_IDS.EGGNOG_SLICK) return rivalBehind;
+    if (item === ITEM_IDS.FREEZE_RAY || item === ITEM_IDS.CANDY_CANE_MISSILE) {
+      return rivalAhead;
+    }
     if (AOE_ITEMS.has(item)) return rivalNearby;
-    return rivalAhead;
+    return rivalAhead || rivalNearby;
   }
 }

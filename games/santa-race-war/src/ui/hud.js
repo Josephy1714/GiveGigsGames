@@ -298,6 +298,7 @@ export class HudController {
     out.drift = t.drift;
     out.nitro = t.nitro;
     out.itemHold = t.item;
+    out.itemDown = t.item;
     out.itemPress = t.item && !this._prevTouchItem;
     this._prevTouchItem = t.item;
     return out;
@@ -332,7 +333,10 @@ export class HudController {
       eventBus.on(EVENT_TYPES.TOAST, (p) => this.showToast(p?.text || p?.message || '', p?.tone || 'info', p?.duration || 2.4)),
       eventBus.on(EVENT_TYPES.ACHIEVEMENT, (p) => this.showToast(`🏆 Unlocked: ${p?.name || p?.id || 'Milestone'}`, 'gold', 3.2)),
       eventBus.on(EVENT_TYPES.OVERTAKE, (p) => {
-        if (p?.isPlayer) this.showToast(`⚡ Overtake! ${formatRank(p.newRank)}`, 'info', 1.4);
+        if (p?.isPlayer && !p?.silent) {
+          const prefix = p.vehicleId === 'player2' ? 'P2 ' : '';
+          this.showToast(`⚡ ${prefix}Overtake! ${formatRank(p.newRank)}`, 'info', 1.4);
+        }
       }),
     ];
     if (this._handleKoToast) {
@@ -411,7 +415,7 @@ export class HudController {
     const activeItemId = isRolling ? state.rouletteDisplayItem : (state.heldItem || null);
     const baseItemMeta = activeItemId
       ? (ITEM_HUD_META[activeItemId] || state.heldItemMeta || { icon: '🎁', name: String(activeItemId), hint: 'Press E to use' })
-      : null;
+      : (state.heldItemMeta || null);
     const charges = !isRolling && activeItemId === ITEM_IDS.REINDEER_DASH ? (Number(state.heldItemCharges) || 0) : 0;
     const itemNameText = baseItemMeta
       ? (charges > 0 ? `${baseItemMeta.name} ×${charges}` : baseItemMeta.name)
@@ -506,15 +510,17 @@ export class HudController {
       let key = '';
       for (let i = 0; i < board.length; i++) {
         const r = board[i];
-        key += `${r.rank ?? i + 1}:${r.name}:${r.score ?? ''}:${r.isPlayer ? 1 : 0}|`;
+        const disp = r.scoreText ?? r.score ?? '';
+        key += `${r.rank ?? i + 1}:${r.name}:${disp}:${r.isPlayer ? 1 : 0}|`;
       }
       if (this._cache.scoreboardKey !== key && els.scoreboard) {
         this._cache.scoreboardKey = key;
         let html = '';
         for (let i = 0; i < board.length; i++) {
           const r = board[i];
+          const disp = r.scoreText ?? r.score ?? '';
           const cls = r.isPlayer ? 'score-row is-player' : 'score-row';
-          html += `<div class="${cls}"><span>${formatRank(r.rank ?? i + 1)} ${r.name}</span><b>${r.score ?? ''}</b></div>`;
+          html += `<div class="${cls}"><span>${formatRank(r.rank ?? i + 1)} ${r.name}</span><b>${disp}</b></div>`;
         }
         els.scoreboard.innerHTML = html;
         this._domWriteCount++;
@@ -583,6 +589,9 @@ export class HudController {
   }
 
   dispose() {
+    this._toastTimer = 0;
+    this._prevTouchItem = false;
+    for (const k of Object.keys(this.touchState)) this.touchState[k] = false;
     this._cleanups.forEach((fn) => fn());
     this._cleanups.length = 0;
   }

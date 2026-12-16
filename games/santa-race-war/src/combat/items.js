@@ -417,6 +417,7 @@ export class CombatManager {
     this._roulettePending = new Map(); // vehicleId -> { targetItem, duration, elapsed, cycleTimer, displayIndex }
     this._pendingTaps = new Map(); // vehicleId -> { timer, rearView }
     this._auraCooldowns = new Map(); // pairKey -> cooldownSec
+    this._dashCooldowns = new Map(); // vehicleId -> cooldownSec
 
     this._visualRoot = this.scene ? new TransformNode('combatVisualRoot', this.scene) : null;
     this._visualTime = 0;
@@ -524,6 +525,7 @@ export class CombatManager {
     const startIdx = Math.floor((typeof this.rng === 'function' ? this.rng() : Math.random()) * ALL_ITEM_LIST.length);
     state.rouletteDisplayItem = ALL_ITEM_LIST[startIdx];
 
+    this._pendingTaps.delete(state.id);
     this._roulettePending.set(state.id, {
       targetItem,
       duration,
@@ -672,6 +674,7 @@ export class CombatManager {
         if (!state.dashCharges || state.dashCharges <= 0) {
           state.dashCharges = def.charges || 3;
         }
+        this._dashCooldowns.set(state.id, 0.35);
         state.dashCharges -= 1;
         state.spinOutTimer = 0;
         state.slickTimer = 0;
@@ -773,10 +776,22 @@ export class CombatManager {
     const track = context.track ?? this.track;
     const arena = context.arena ?? this.arena;
 
-    // Decay aura contact cooldowns
+    // Decay aura & dash cooldowns
     for (const [k, cd] of this._auraCooldowns.entries()) {
       if (cd - stepDt <= 0) this._auraCooldowns.delete(k);
       else this._auraCooldowns.set(k, cd - stepDt);
+    }
+    for (const [k, cd] of this._dashCooldowns.entries()) {
+      if (cd - stepDt <= 0) this._dashCooldowns.delete(k);
+      else this._dashCooldowns.set(k, cd - stepDt);
+    }
+    if (Array.isArray(context.collectibles)) {
+      for (let c = 0; c < context.collectibles.length; c++) {
+        const item = context.collectibles[c];
+        if (item) {
+          item.magnetOwnerId = null;
+        }
+      }
     }
 
     for (let i = 0; i < vehicles.length; i++) {
@@ -789,6 +804,7 @@ export class CombatManager {
       state.rouletteTickPulse = Math.max(0, (state.rouletteTickPulse || 0) - stepDt * 8.0);
       if (state.eliminated) {
         this._roulettePending.delete(vid);
+        this._pendingTaps.delete(vid);
         state.rouletteTimer = 0;
         state.rouletteDisplayItem = null;
         state.rouletteProgress = 0;
@@ -870,7 +886,9 @@ export class CombatManager {
             );
           }
         } else if (input.itemPress && held) {
-          if (input.rearView || !isHoldable || this.tapHoldDelay <= 0) {
+          if (held === ITEM_IDS.REINDEER_DASH && (this._dashCooldowns.get(vid) || 0) > 0) {
+            // Brief anti-mash cooldown prevents draining all 3 Reindeer Dash charges simultaneously
+          } else if (input.rearView || !isHoldable || this.tapHoldDelay <= 0) {
             this.useItem(veh, input, vehicles, context);
           } else {
             this._pendingTaps.set(vid, {
@@ -887,7 +905,7 @@ export class CombatManager {
             this._pendingTaps.delete(vid);
             state.trailingItem = state.heldItem;
           } else {
-            const releasedQuickTap = input.itemDown === false;
+            const releasedQuickTap = input.itemDown !== true && !input.itemHold;
             pendingTap.timer -= stepDt;
             if (releasedQuickTap || pendingTap.timer <= 0) {
               this._pendingTaps.delete(vid);
@@ -900,13 +918,13 @@ export class CombatManager {
       }
 
       // 4. Sleigh Magnet tether against external collectibles (track coins/presents/crown)
-      if ((state.magnetTimer || 0) > 0 && Array.isArray(context.collectibles)) {
+      if (!state.eliminated && (state.magnetTimer || 0) > 0 && Array.isArray(context.collectibles)) {
         const range = ITEM_DEFS[ITEM_IDS.SLEIGH_MAGNET].range;
         const leadX = (state.velocity?.x || 0) * 0.14;
         const leadZ = (state.velocity?.z || 0) * 0.14;
         for (let c = 0; c < context.collectibles.length; c++) {
           const item = context.collectibles[c];
-          if (!item || item.collected || !item.position) continue;
+          if (!item || item.collected || item.active === false || !item.position) continue;
           if ((item.pickupCooldown || 0) > 0 || (item.graceTimer || 0) > 0) continue;
           const d = dist3(item.position, state.position);
           if (d <= range && d > 0.5) {
@@ -940,6 +958,15 @@ export class CombatManager {
       state.rearThreat = this.hasRearThreat(veh, vehicles);
     }
 
+    if (Array.isArray(context.collectibles)) {
+      for (let c = 0; c < context.collectibles.length; c++) {
+        const item = context.collectibles[c];
+        if (item && !item.magnetOwnerId) {
+          item._magnetVel = null;
+        }
+      }
+    }
+
     const deferModeRules = context.deferModeRules ?? this.deferModeRules;
 
     // 6. Active melee/aura collisions (North Star Rush KO, Zipper Rocket Heavy Ram, Ornament Shield melee)
@@ -953,6 +980,7 @@ export class CombatManager {
       reverse: Boolean(context.reverse),
       events: this.events,
       hazards: this.hazards,
+      collectibles: context.collectibles,
       deferModeRules,
     });
     const collectedDrops = this.hazards.step(stepDt, vehicles, {
@@ -961,6 +989,7 @@ export class CombatManager {
       modeId,
       events: this.events,
       spawnArenaHazards: context.spawnArenaHazards,
+      skipStatusTimers: true,
       deferModeRules,
     });
 
@@ -987,7 +1016,7 @@ export class CombatManager {
         const bVeh = vehicles[j];
         const b = getVehicleState(bVeh);
         if (!b || b.eliminated || !b.position) continue;
-        if (dist3(a.position, b.position) > 3.1) continue;
+        if (dist3(a.position, b.position) > 3.8) continue;
 
         const key = `${a.id}->${b.id}`;
         if (this._auraCooldowns.has(key)) continue;
@@ -1079,7 +1108,9 @@ export class CombatManager {
           if (this._visualRoot) iceMesh.parent = this._visualRoot;
           this._iceMeshes.set(id, iceMesh);
         }
+        const fwd = normalizeTo({ x: 0, y: 0, z: 1 }, vs.forward || { x: 0, y: 0, z: 1 });
         iceMesh.position.set(vs.position.x, vs.position.y + 0.7, vs.position.z);
+        iceMesh.rotation.y = Math.atan2(fwd.x, fwd.z);
         iceMesh.setEnabled?.(true);
       } else if (iceMesh) {
         iceMesh.setEnabled?.(false);
@@ -1216,7 +1247,7 @@ export class CombatManager {
         const fwd = normalizeTo({ x: 0, y: 0, z: 1 }, vs.forward || { x: 0, y: 0, z: 1 });
         rkMesh.position.set(vs.position.x - fwd.x * 2.4, vs.position.y + 0.55, vs.position.z - fwd.z * 2.4);
         rkMesh.rotation.y = Math.atan2(fwd.x, fwd.z);
-        rkMesh.rotation.x = Math.PI * 0.5;
+        rkMesh.rotation.x = -Math.PI * 0.5;
         const fScale = 0.85 + Math.sin(this._visualTime * 28) * 0.25;
         rkMesh.scaling.set(1, fScale, 1);
         rkMesh.setEnabled?.(true);
@@ -1247,12 +1278,31 @@ export class CombatManager {
     for (let t = tetherCursor; t < this._tetherMeshes.length; t++) {
       this._tetherMeshes[t]?.setEnabled?.(false);
     }
+
+    const disableMissing = (map) => {
+      for (const [id, mesh] of map.entries()) {
+        if (!activeIds.has(id)) mesh?.setEnabled?.(false);
+      }
+    };
+    disableMissing(this._shieldMeshes);
+    disableMissing(this._iceMeshes);
+    disableMissing(this._trailMeshes);
+    disableMissing(this._northStarMeshes);
+    disableMissing(this._rocketMeshes);
+    disableMissing(this._empMeshes);
   }
 
   clear() {
     this._roulettePending.clear();
     this._pendingTaps.clear();
     this._auraCooldowns.clear();
+    this._dashCooldowns.clear();
+    for (const m of this._shieldMeshes.values()) m?.setEnabled?.(false);
+    for (const m of this._iceMeshes.values()) m?.setEnabled?.(false);
+    for (const m of this._trailMeshes.values()) m?.setEnabled?.(false);
+    for (const m of this._northStarMeshes.values()) m?.setEnabled?.(false);
+    for (const m of this._rocketMeshes.values()) m?.setEnabled?.(false);
+    for (const m of this._empMeshes.values()) m?.setEnabled?.(false);
     for (const m of this._tetherMeshes) m?.setEnabled?.(false);
     this.projectiles.clear();
     this.hazards.clear();

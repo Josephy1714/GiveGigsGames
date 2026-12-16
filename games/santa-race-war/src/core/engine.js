@@ -65,7 +65,8 @@ export function createQualityScaler({
   let samples = 0;
   let cooldown = 0;
 
-  function setQuality(preset) {
+  function setQuality(preset, { manual = false } = {}) {
+    if (manual) autoScale = false;
     const next = QUALITY_PRESETS[preset] ? preset : 'medium';
     const changed = next !== current;
     current = next;
@@ -80,12 +81,12 @@ export function createQualityScaler({
     if (!autoScale || !Number.isFinite(ms) || ms <= 0 || ms > 250) {
       return current;
     }
-    emaMs = samples === 0 ? ms : emaMs * 0.92 + ms * 0.08;
-    samples += 1;
     if (cooldown > 0) {
       cooldown -= 1;
       return current;
     }
+    emaMs = samples === 0 ? ms : emaMs * 0.92 + ms * 0.08;
+    samples += 1;
     if (samples < 45) return current;
 
     const idx = QUALITY_ORDER.indexOf(current);
@@ -114,9 +115,10 @@ async function createBabylonEngine(canvas) {
     preferWebGPU = params.get('gfx') === 'webgpu';
   }
 
-  if (preferWebGPU && WebGPUEngine?.IsSupportedAsync) {
+  const supportedPromise = preferWebGPU ? WebGPUEngine?.IsSupportedAsync : null;
+  if (supportedPromise) {
     try {
-      const supported = await WebGPUEngine.IsSupportedAsync;
+      const supported = await supportedPromise;
       if (supported) {
         const wgpu = new WebGPUEngine(canvas, {
           antialias: true,
@@ -188,7 +190,7 @@ export async function createEngineAndScene(canvas, qualityPreset = 'medium', opt
 
   let shadowGenerator = null;
   let glowLayer = null;
-  const shadowCasters = new Set();
+  const shadowCasters = new Map();
 
   let lastWidth = -1;
   let lastHeight = -1;
@@ -229,9 +231,17 @@ export async function createEngineAndScene(canvas, qualityPreset = 'medium', opt
       shadowGenerator.useBlurExponentialShadowMap = true;
       shadowGenerator.blurKernel = preset.shadowSize >= 1024 ? 16 : 8;
       shadowGenerator.darkness = 0.25;
-      for (const mesh of shadowCasters) {
-        if (mesh && !mesh.isDisposed?.()) {
-          shadowGenerator.addShadowCaster(mesh, true);
+      const rawAddCaster = shadowGenerator.addShadowCaster.bind(shadowGenerator);
+      shadowGenerator.addShadowCaster = (mesh, includeDescendants = true) => {
+        if (!mesh) return shadowGenerator;
+        shadowCasters.set(mesh, Boolean(includeDescendants));
+        return rawAddCaster(mesh, includeDescendants);
+      };
+      for (const [mesh, includeDescendants] of Array.from(shadowCasters.entries())) {
+        if (!mesh || mesh.isDisposed?.()) {
+          shadowCasters.delete(mesh);
+        } else {
+          rawAddCaster(mesh, includeDescendants);
         }
       }
     }
@@ -282,7 +292,7 @@ export async function createEngineAndScene(canvas, qualityPreset = 'medium', opt
 
   function addShadowCaster(mesh, includeDescendants = true) {
     if (!mesh) return;
-    shadowCasters.add(mesh);
+    shadowCasters.set(mesh, Boolean(includeDescendants));
     shadowGenerator?.addShadowCaster(mesh, includeDescendants);
   }
 
@@ -303,6 +313,7 @@ export async function createEngineAndScene(canvas, qualityPreset = 'medium', opt
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     }
+    shadowCasters.clear();
     shadowGenerator?.dispose();
     glowLayer?.dispose();
     scene.dispose();
@@ -323,12 +334,7 @@ export async function createEngineAndScene(canvas, qualityPreset = 'medium', opt
     },
     getQuality: scaler.getQuality,
     getPreset: scaler.getPreset,
-    setQuality: (preset) => {
-      const next = scaler.setQuality(preset);
-      rebuildLightingEffects(scaler.getPreset());
-      applyResolution(true);
-      return next;
-    },
+    setQuality: (preset, opts = { manual: true }) => scaler.setQuality(preset, opts),
     recordFrameTime: scaler.recordFrameTime,
     addShadowCaster,
     updateShadowCenter,

@@ -153,6 +153,8 @@ export function createGrandPrixMode() {
       this.finishOrder = [];
       this.progressStates = new Map();
       this.prevRanks = new Map();
+      this._lapStartMap = new Map();
+      this.bestLapMs = null;
 
       const vehicles = this.ctx.vehicles || [];
       vehicles.forEach((car, idx) => {
@@ -164,6 +166,10 @@ export function createGrandPrixMode() {
         s.eliminated = false;
         s.rank = idx + 1;
         s.score = 0;
+        s.hits = 0;
+        s.kos = 0;
+        s.coinsCollected = 0;
+        s.stuntCount = 0;
         s.totalProgress = (s.lap - 1) + clamp(s.splineS || 0, 0, 1);
         this.prevRanks.set(s.id, s.rank);
       });
@@ -332,7 +338,7 @@ export function createGrandPrixMode() {
 
     getEndResult() {
       const standings = this.getScoreboard();
-      const player = standings.find((r) => r.isPlayer) || standings[0] || null;
+      const player = standings.find((r) => r.id === 'player') || standings.find((r) => r.isPlayer) || standings[0] || null;
       return {
         modeId: this.id,
         modeLabel: this.name,
@@ -382,6 +388,9 @@ export function createKnockoutMode() {
       this.lap1CompletedAt = null;
       this.gateTimer = 0;
       this.gateCount = 0;
+      this._lastGateWarn = 0;
+      this.bestLapMs = null;
+      this._lapStartMap = new Map();
       this.eliminationOrder = [];
       this.finishOrder = [];
       this.progressStates = new Map();
@@ -393,6 +402,11 @@ export function createKnockoutMode() {
         s.eliminated = false;
         s.finished = false;
         s.finishTime = 0;
+        s.score = 0;
+        s.hits = 0;
+        s.kos = 0;
+        s.coinsCollected = 0;
+        s.stuntCount = 0;
         s.totalProgress = clamp(s.splineS || 0, 0, 1);
       }
       this._updateRankings();
@@ -574,7 +588,7 @@ export function createKnockoutMode() {
 
     getEndResult() {
       const standings = this.getScoreboard();
-      const player = standings.find((r) => r.isPlayer) || standings[0] || null;
+      const player = standings.find((r) => r.id === 'player') || standings.find((r) => r.isPlayer) || standings[0] || null;
       return {
         modeId: this.id,
         modeLabel: this.name,
@@ -632,6 +646,12 @@ export function createEndlessMode() {
         if (!s) continue;
         s.lap = 1;
         s.score = 0;
+        s.hits = 0;
+        s.kos = 0;
+        s.coins = 0;
+        s.coinsCollected = 0;
+        s.stuntCount = 0;
+        s.finishTime = 0;
         s.finished = false;
         s.eliminated = false;
       }
@@ -699,36 +719,41 @@ export function createEndlessMode() {
       }
 
       const vehicles = this.ctx.vehicles || [];
-      const playerCar = vehicles.find((c) => getVehState(c)?.isPlayer) || vehicles[0];
-      const playerState = getVehState(playerCar);
+      const playerCars = vehicles.filter((c) => getVehState(c)?.isPlayer);
+      const players = playerCars.length > 0 ? playerCars.map(getVehState).filter(Boolean) : [getVehState(vehicles[0])].filter(Boolean);
+      const playerState = players[0] || null;
 
       for (const car of vehicles) {
         const s = getVehState(car);
         if (!s) continue;
         const progRes = updateVehicleTrackProgress(car, s, this);
-        if (progRes.lapCompleted) {
+        if (progRes.lapCompleted && (s.isPlayer || players.length === 0)) {
           this._awardLap(s, true);
         }
       }
 
-      if (playerState && track) {
-        const pState = this.progressStates.get(playerState.id);
-        const playerS = pState?.lastS ?? (playerState.splineS || 0) * totalLen;
-        for (const truck of this.traffic) {
-          const relS = wrappedDeltaS(truck.s, playerS, totalLen) * dir;
-          if (truck.lastPlayerDeltaS !== null && truck.lastPlayerDeltaS < 0 && relS >= 0 && relS < 35) {
-            this.registerOvertake(playerState);
+      if (players.length > 0 && track) {
+        for (const ps of players) {
+          const pState = this.progressStates.get(ps.id);
+          const playerS = pState?.lastS ?? (ps.splineS || 0) * totalLen;
+          for (const truck of this.traffic) {
+            if (!truck._playerDeltaMap) truck._playerDeltaMap = new Map();
+            const relS = wrappedDeltaS(truck.s, playerS, totalLen) * dir;
+            const prevRelS = truck._playerDeltaMap.get(ps.id);
+            if (prevRelS !== undefined && prevRelS < 0 && relS >= 0 && relS < 35) {
+              this.registerOvertake(ps);
+            }
+            truck._playerDeltaMap.set(ps.id, relS);
           }
-          truck.lastPlayerDeltaS = relS;
         }
       }
 
       if (this.timeRemaining <= 0) {
         this.finished = true;
         this.ctx.finished = true;
-        if (playerState) {
-          playerState.finished = true;
-          playerState.finishTime = this.elapsed;
+        for (const ps of players) {
+          ps.finished = true;
+          ps.finishTime = this.elapsed;
         }
       }
     },
@@ -781,29 +806,29 @@ export function createEndlessMode() {
 
     getScoreboard() {
       const vehicles = (this.ctx?.vehicles || []).map(getVehState).filter(Boolean);
-      const player = vehicles.find((v) => v.isPlayer) || vehicles[0];
-      if (!player) return [];
-      return [
-        {
-          id: player.id,
-          rank: 1,
-          name: getDisplayName(player),
-          driverName: getDisplayName(player),
-          carName: player.carName || player.carId || 'Sleigh',
-          isPlayer: true,
-          lap: player.lap || 1,
-          overtakes: this.overtakes,
-          combo: this.overtakeCombo,
-          timeRemaining: this.timeRemaining,
-          score: player.score || 0,
-          scoreText: `${player.score || 0} pts (${this.overtakes} OT)`,
-        },
-      ];
+      const players = vehicles.filter((v) => v.isPlayer);
+      const list = (players.length > 0 ? players : vehicles.slice(0, 1))
+        .slice()
+        .sort((a, b) => (b.score || 0) - (a.score || 0));
+      return list.map((p, idx) => ({
+        id: p.id,
+        rank: idx + 1,
+        name: getDisplayName(p),
+        driverName: getDisplayName(p),
+        carName: p.carName || p.carId || 'Sleigh',
+        isPlayer: Boolean(p.isPlayer),
+        lap: p.lap || 1,
+        overtakes: this.overtakes,
+        combo: this.overtakeCombo,
+        timeRemaining: this.timeRemaining,
+        score: p.score || 0,
+        scoreText: `${p.score || 0} pts (${this.overtakes} OT)`,
+      }));
     },
 
     getEndResult() {
       const standings = this.getScoreboard();
-      const player = standings[0] || null;
+      const player = standings.find((r) => r.id === 'player') || standings[0] || null;
       return {
         modeId: this.id,
         modeLabel: this.name,
@@ -934,11 +959,17 @@ export function createFreeRoamMode() {
       this.stuntsLanded = 0;
       this.distanceMeters = 0;
       this.progressStates = new Map();
+      this._prevStuntCounts = new Map();
+      this._prevStuntHigh = new Map();
       for (const car of this.ctx.vehicles || []) {
         const s = getVehState(car);
         if (s) {
           s.lap = 1;
-          s.score = s.score || 0;
+          s.score = 0;
+          s.stuntCount = 0;
+          s.coinsCollected = 0;
+          s.hits = 0;
+          s.kos = 0;
           s.eliminated = false;
           s.finished = false;
         }
@@ -957,9 +988,21 @@ export function createFreeRoamMode() {
         if (!s) continue;
         this.distanceMeters += (s.speedMps || 0) * stepDt;
         updateVehicleTrackProgress(car, s, this);
-        if (s.stuntBoostTimer > 0 && s.stuntBoostTimer > 0.88) {
-          this.stuntsLanded += 1;
-          s.score = (s.score || 0) + 150;
+        const curStuntCount = s.stuntCount || 0;
+        const prevStuntCount = this._prevStuntCounts?.get(s.id) || 0;
+        if (curStuntCount > prevStuntCount) {
+          const delta = curStuntCount - prevStuntCount;
+          this._prevStuntCounts.set(s.id, curStuntCount);
+          this.stuntsLanded += delta;
+          s.score = (s.score || 0) + 150 * delta;
+        } else {
+          const isHigh = (s.stuntBoostTimer || 0) > 0.88;
+          const wasHigh = Boolean(this._prevStuntHigh?.get(s.id));
+          this._prevStuntHigh?.set(s.id, isHigh);
+          if (isHigh && !wasHigh && curStuntCount === 0) {
+            this.stuntsLanded += 1;
+            s.score = (s.score || 0) + 150;
+          }
         }
       }
     },
@@ -1004,6 +1047,7 @@ export function createFreeRoamMode() {
         coins: s.coins || 0,
         stunts: s.stuntCount || this.stuntsLanded,
         score: s.score || 0,
+        scoreText: `${Math.round(this.elapsed || 0)}s · ${s.score || 0} pts`,
       }));
     },
 

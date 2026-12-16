@@ -11,6 +11,7 @@ import {
   getUpgradeCost,
   getComputedCarSpecs,
 } from '../data/cars.js';
+import { DRIVERS } from '../data/drivers.js';
 
 export { SAVE_KEY, GHOSTS_KEY };
 export const MAX_GHOST_BYTES = 120 * 1024;
@@ -42,58 +43,132 @@ function byteLengthOf(str) {
   return Buffer.byteLength(str, 'utf8');
 }
 
+const VALID_CAR_IDS = new Set(CARS.map((c) => c.id));
+const VALID_DRIVER_IDS = new Set(DRIVERS.map((d) => d.id));
+const FREE_STARTER_DRIVERS = [
+  'nick-prime',
+  'jingle-spark',
+  'boulder-frost',
+  'captain-walnut',
+  'ss-santa',
+  'ss-elf',
+  'ss-reindeer',
+  'ss-snowman',
+  'ss-gingerbread',
+  'ss-candycane',
+  'ss-carol',
+  'ss-nutcracker',
+];
+
+function safeSetItem(store, key, value) {
+  try {
+    store.setItem(key, value);
+    return true;
+  } catch {
+    memoryStore.set(key, String(value));
+    return false;
+  }
+}
+
+function sanitizeFiniteNumber(v, fallback, min = 0, max = Infinity) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
 function mergeSaveWithDefaults(raw) {
   const defaults = createDefaultSaveData();
-  if (!raw || typeof raw !== 'object') return defaults;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaults;
+
+  const unlockedCarsRaw = Array.isArray(raw.unlockedCars) ? raw.unlockedCars : [];
+  const unlockedCars = Array.from(
+    new Set([
+      'sleigh-runner-90',
+      ...unlockedCarsRaw.filter((id) => VALID_CAR_IDS.has(id)),
+    ]),
+  );
+
+  const unlockedDriversRaw = Array.isArray(raw.unlockedDrivers) ? raw.unlockedDrivers : [];
+  const unlockedDrivers = Array.from(
+    new Set([
+      ...FREE_STARTER_DRIVERS,
+      ...unlockedDriversRaw.filter((id) => VALID_DRIVER_IDS.has(id)),
+    ]),
+  );
+
+  const selectedCar = unlockedCars.includes(raw.selectedCar)
+    ? raw.selectedCar
+    : defaults.selectedCar;
+  const selectedDriver = unlockedDrivers.includes(raw.selectedDriver)
+    ? raw.selectedDriver
+    : defaults.selectedDriver;
+
+  const rawCareer = raw.career && typeof raw.career === 'object' ? raw.career : {};
+  const rawSettings = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
 
   const merged = {
     ...defaults,
     ...raw,
     version: 1,
-    coins: Number.isFinite(raw.coins) ? Math.max(0, Math.round(raw.coins)) : defaults.coins,
-    unlockedCars: Array.isArray(raw.unlockedCars) && raw.unlockedCars.length > 0
-      ? Array.from(new Set(raw.unlockedCars))
-      : [...defaults.unlockedCars],
-    unlockedDrivers: Array.isArray(raw.unlockedDrivers) && raw.unlockedDrivers.length > 0
-      ? Array.from(new Set([
-          ...raw.unlockedDrivers,
-          'ss-santa',
-          'ss-elf',
-          'ss-reindeer',
-          'ss-snowman',
-          'ss-gingerbread',
-          'ss-candycane',
-          'ss-carol',
-          'ss-nutcracker',
-        ]))
-      : [...defaults.unlockedDrivers],
+    coins: Number.isFinite(Number(raw.coins)) ? Math.max(0, Math.round(Number(raw.coins))) : defaults.coins,
+    selectedCar,
+    selectedDriver,
+    unlockedCars,
+    unlockedDrivers,
+    unlockedCosmetics: Array.isArray(raw.unlockedCosmetics)
+      ? Array.from(new Set(raw.unlockedCosmetics.filter((id) => typeof id === 'string')))
+      : [...defaults.unlockedCosmetics],
+    exploreDiscovered: Array.isArray(raw.exploreDiscovered)
+      ? Array.from(new Set(raw.exploreDiscovered.filter((id) => typeof id === 'string')))
+      : [...defaults.exploreDiscovered],
     carCustomizations: {
       ...defaults.carCustomizations,
-      ...(raw.carCustomizations || {}),
+      ...(raw.carCustomizations && typeof raw.carCustomizations === 'object' ? raw.carCustomizations : {}),
     },
     career: {
-      ...defaults.career,
-      ...(raw.career || {}),
+      racesPlayed: Math.floor(sanitizeFiniteNumber(rawCareer.racesPlayed, defaults.career.racesPlayed)),
+      wins: Math.floor(sanitizeFiniteNumber(rawCareer.wins, defaults.career.wins)),
+      podiums: Math.floor(sanitizeFiniteNumber(rawCareer.podiums, defaults.career.podiums)),
+      battlesPlayed: Math.floor(sanitizeFiniteNumber(rawCareer.battlesPlayed, defaults.career.battlesPlayed)),
+      battleWins: Math.floor(sanitizeFiniteNumber(rawCareer.battleWins, defaults.career.battleWins)),
+      kos: Math.floor(sanitizeFiniteNumber(rawCareer.kos, defaults.career.kos)),
+      hitsLanded: Math.floor(sanitizeFiniteNumber(rawCareer.hitsLanded, defaults.career.hitsLanded)),
+      stunts: Math.floor(sanitizeFiniteNumber(rawCareer.stunts, defaults.career.stunts)),
+      overtakes: Math.floor(sanitizeFiniteNumber(rawCareer.overtakes, defaults.career.overtakes)),
+      driftsMagenta: Math.floor(sanitizeFiniteNumber(rawCareer.driftsMagenta, defaults.career.driftsMagenta)),
+      itemsUsed: Math.floor(sanitizeFiniteNumber(rawCareer.itemsUsed, defaults.career.itemsUsed)),
+      totalDistanceKm: sanitizeFiniteNumber(rawCareer.totalDistanceKm, defaults.career.totalDistanceKm),
+      bestLapMs: Number.isFinite(Number(rawCareer.bestLapMs)) && Number(rawCareer.bestLapMs) > 0
+        ? Math.round(Number(rawCareer.bestLapMs))
+        : null,
+      bestTimeTrialMs: Number.isFinite(Number(rawCareer.bestTimeTrialMs)) && Number(rawCareer.bestTimeTrialMs) > 0
+        ? Math.round(Number(rawCareer.bestTimeTrialMs))
+        : null,
     },
     achievements: {
       ...defaults.achievements,
-      ...(raw.achievements || {}),
+      ...(raw.achievements && typeof raw.achievements === 'object' ? raw.achievements : {}),
     },
     challenges: {
       ...defaults.challenges,
-      ...(raw.challenges || {}),
+      ...(raw.challenges && typeof raw.challenges === 'object' ? raw.challenges : {}),
+      seed: Math.max(1, Math.floor(sanitizeFiniteNumber(raw.challenges?.seed, defaults.challenges.seed, 1))),
       progress: {
         ...defaults.challenges.progress,
-        ...(raw.challenges?.progress || {}),
+        ...(raw.challenges?.progress && typeof raw.challenges.progress === 'object' ? raw.challenges.progress : {}),
       },
       completed: {
         ...defaults.challenges.completed,
-        ...(raw.challenges?.completed || {}),
+        ...(raw.challenges?.completed && typeof raw.challenges.completed === 'object' ? raw.challenges.completed : {}),
       },
     },
     settings: {
       ...defaults.settings,
-      ...(raw.settings || {}),
+      ...rawSettings,
+      masterVol: sanitizeFiniteNumber(rawSettings.masterVol, defaults.settings.masterVol, 0, 1),
+      musicVol: sanitizeFiniteNumber(rawSettings.musicVol, defaults.settings.musicVol, 0, 1),
+      engineVol: sanitizeFiniteNumber(rawSettings.engineVol, defaults.settings.engineVol, 0, 1),
+      sfxVol: sanitizeFiniteNumber(rawSettings.sfxVol, defaults.settings.sfxVol, 0, 1),
     },
   };
 
@@ -103,20 +178,27 @@ function mergeSaveWithDefaults(raw) {
   return merged;
 }
 
+function sanitizeUpgradeLevel(val) {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(MAX_UPGRADE_LEVEL, n);
+}
+
 function ensureCarCustomization(save, carId) {
   if (!save.carCustomizations) save.carCustomizations = {};
   const existing = save.carCustomizations[carId] || {};
   const upgrades = existing.upgrades || {};
+  const carDef = getCarById(carId);
   save.carCustomizations[carId] = {
-    wrapId: existing.wrapId || 'candy-crimson',
+    wrapId: existing.wrapId || carDef?.defaultWrap || 'candy-crimson',
     wheelId: existing.wheelId || 'alloy-star',
     underglowId: existing.underglowId || 'frost-cyan',
     upgrades: {
-      engine: Math.min(MAX_UPGRADE_LEVEL, Math.max(1, upgrades.engine || 1)),
-      tires: Math.min(MAX_UPGRADE_LEVEL, Math.max(1, upgrades.tires || 1)),
-      nitro: Math.min(MAX_UPGRADE_LEVEL, Math.max(1, upgrades.nitro || 1)),
-      suspension: Math.min(MAX_UPGRADE_LEVEL, Math.max(1, upgrades.suspension || 1)),
-      armor: Math.min(MAX_UPGRADE_LEVEL, Math.max(1, upgrades.armor || 1)),
+      engine: sanitizeUpgradeLevel(upgrades.engine),
+      tires: sanitizeUpgradeLevel(upgrades.tires),
+      nitro: sanitizeUpgradeLevel(upgrades.nitro),
+      suspension: sanitizeUpgradeLevel(upgrades.suspension),
+      armor: sanitizeUpgradeLevel(upgrades.armor),
     },
   };
   return save.carCustomizations[carId];
@@ -136,14 +218,14 @@ export function loadSave(storage) {
 export function writeSave(saveData, storage) {
   const store = resolveStorage(storage);
   const normalized = mergeSaveWithDefaults(saveData);
-  store.setItem(SAVE_KEY, JSON.stringify(normalized));
+  safeSetItem(store, SAVE_KEY, JSON.stringify(normalized));
   return normalized;
 }
 
 export function resetSave(storage) {
   const store = resolveStorage(storage);
   const fresh = createDefaultSaveData();
-  store.setItem(SAVE_KEY, JSON.stringify(fresh));
+  safeSetItem(store, SAVE_KEY, JSON.stringify(fresh));
   return fresh;
 }
 
@@ -153,26 +235,36 @@ export function loadGhosts(storage) {
     const raw = store.getItem(GHOSTS_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
+}
+
+function safeRound(n, factor = 100) {
+  const num = Number(n);
+  if (!Number.isFinite(num)) return 0;
+  return Math.round(num * factor) / factor;
 }
 
 function compactGhostFrames(frames) {
   if (!Array.isArray(frames)) return [];
   return frames.map((f) => {
     if (Array.isArray(f)) {
-      return f.map((n) => (typeof n === 'number' ? Math.round(n * 100) / 100 : n));
+      return f.map((n, idx) => (typeof n === 'number' ? safeRound(n, idx === 5 ? 10000 : idx === 4 ? 1000 : 100) : n));
     }
     if (f && typeof f === 'object') {
-      return [
-        Math.round((f.t || 0) * 100) / 100,
-        Math.round((f.x || 0) * 100) / 100,
-        Math.round((f.y || 0) * 100) / 100,
-        Math.round((f.z || 0) * 100) / 100,
-        Math.round((f.yaw || 0) * 1000) / 1000,
+      const out = [
+        safeRound(f.t, 100),
+        safeRound(f.x, 100),
+        safeRound(f.y, 100),
+        safeRound(f.z, 100),
+        safeRound(f.yaw, 1000),
       ];
+      if (Number.isFinite(Number(f.progress))) {
+        out.push(safeRound(f.progress, 10000));
+      }
+      return out;
     }
     return f;
   });
@@ -206,7 +298,8 @@ export function saveGhost(ghost, storage) {
   const ghosts = loadGhosts(storage);
   const mode = ghost.modeId || ghost.mode || 'time-trial';
   const dir = ghost.reverse || ghost.direction === -1 ? -1 : 1;
-  const key = `${mode}:${dir}`;
+  const trackId = typeof ghost.trackId === 'string' && ghost.trackId.length > 0 ? ghost.trackId : null;
+  const key = trackId ? `${mode}:${trackId}:${dir}` : `${mode}:${dir}`;
 
   const existing = ghosts[key];
   if (existing && Number.isFinite(existing.timeMs) && existing.timeMs <= ghost.timeMs) {
@@ -217,6 +310,7 @@ export function saveGhost(ghost, storage) {
   ghosts[key] = {
     key,
     modeId: mode,
+    ...(trackId ? { trackId } : {}),
     direction: dir,
     timeMs: Math.round(ghost.timeMs),
     carId: ghost.carId || 'sleigh-runner-90',
@@ -254,7 +348,10 @@ export function saveGhost(ghost, storage) {
     bytes = byteLengthOf(serialized);
   }
 
-  store.setItem(GHOSTS_KEY, serialized);
+  const stored = safeSetItem(store, GHOSTS_KEY, serialized);
+  if (!stored) {
+    return { saved: false, replaced: false, reason: 'storage-error', key, bytes, ghosts };
+  }
   return { saved: true, replaced: !!existing, key, bytes, ghosts };
 }
 
@@ -273,7 +370,10 @@ export function unlockCar(save, carId, costOverride = null) {
   if (save.unlockedCars.includes(carId)) {
     return { ok: false, reason: 'already-unlocked', save };
   }
-  const cost = costOverride !== null ? costOverride : car.price;
+  const cost = costOverride !== null ? Number(costOverride) : car.price;
+  if (!Number.isFinite(cost) || cost < 0) {
+    return { ok: false, reason: 'invalid-cost', save };
+  }
   if ((save.coins || 0) < cost) {
     return { ok: false, reason: 'insufficient-coins', cost, save };
   }
@@ -291,12 +391,15 @@ export function upgradeCarPart(save, carId, part, costOverride = null) {
     return { ok: false, reason: 'car-locked', save };
   }
   const custom = ensureCarCustomization(save, carId);
-  const currentLevel = custom.upgrades[part] || 1;
+  const currentLevel = sanitizeUpgradeLevel(custom.upgrades[part]);
   if (currentLevel >= MAX_UPGRADE_LEVEL) {
     return { ok: false, reason: 'max-level', level: currentLevel, save };
   }
-  const cost = costOverride !== null ? costOverride : getUpgradeCost(part, currentLevel);
-  if (cost === null || (save.coins || 0) < cost) {
+  const cost = costOverride !== null ? Number(costOverride) : getUpgradeCost(part, currentLevel);
+  if (cost === null || !Number.isFinite(cost) || cost < 0) {
+    return { ok: false, reason: 'invalid-cost', cost, level: currentLevel, save };
+  }
+  if ((save.coins || 0) < cost) {
     return { ok: false, reason: 'insufficient-coins', cost, level: currentLevel, save };
   }
   save.coins -= cost;
@@ -310,7 +413,8 @@ export function computeGarageStats(save, carId = null) {
   const specs = getComputedCarSpecs(targetCarId, custom.upgrades);
 
   const totalCars = CARS.length;
-  const unlockedCount = (save?.unlockedCars || []).length;
+  const unlockedSet = new Set((save?.unlockedCars || []).filter((id) => VALID_CAR_IDS.has(id)));
+  const unlockedCount = unlockedSet.size;
   let totalUpgradeLevels = 0;
   const maxUpgradeLevels = totalCars * UPGRADE_PART_IDS.length * (MAX_UPGRADE_LEVEL - 1);
 
@@ -318,7 +422,7 @@ export function computeGarageStats(save, carId = null) {
     const u = save?.carCustomizations?.[c.id]?.upgrades;
     if (!u) continue;
     for (const part of UPGRADE_PART_IDS) {
-      totalUpgradeLevels += Math.max(0, (u[part] || 1) - 1);
+      totalUpgradeLevels += Math.max(0, sanitizeUpgradeLevel(u[part]) - 1);
     }
   }
 
@@ -329,7 +433,7 @@ export function computeGarageStats(save, carId = null) {
     totalCars,
     totalUpgradeLevels,
     maxUpgradeLevels,
-    completionPct: Math.round(((unlockedCount + totalUpgradeLevels) / (totalCars + maxUpgradeLevels)) * 100),
+    completionPct: Math.min(100, Math.round(((unlockedCount + totalUpgradeLevels) / (totalCars + maxUpgradeLevels)) * 100)),
   };
 }
 

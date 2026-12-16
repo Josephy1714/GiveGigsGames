@@ -72,7 +72,9 @@ function wrapCoord(v, center, span) {
 export class VfxParticles {
   constructor(scene, options = {}) {
     this.scene = scene || null;
-    this.snowCount = Math.max(32, options.snowCount ?? QUALITY_PRESETS.medium.snowCount);
+    const requestedSnow = Math.max(32, options.snowCount ?? QUALITY_PRESETS.medium.snowCount);
+    this.snowCount = Math.max(requestedSnow, options.maxSnowCount ?? 0);
+    this._activeSnowCount = requestedSnow;
     this.maxParticles = Math.max(64, options.maxParticles ?? 360);
     this.maxSkidmarks = Math.max(64, options.maxSkidmarks ?? 480);
 
@@ -115,6 +117,7 @@ export class VfxParticles {
     if (this.scene) {
       this._initBabylonMeshes();
     }
+    this.setSnowCount(this._activeSnowCount);
   }
 
   _rand() {
@@ -200,6 +203,36 @@ export class VfxParticles {
       writeScaleTranslateMatrix(this._snowMatrices, i * 16, 0, 0, 0, 0, -999, 0);
     }
     this._activeSnowCount = active;
+    if (this._snowMesh) {
+      this._snowMesh.thinInstanceBufferUpdated('matrix');
+    }
+  }
+
+  reset() {
+    this._pCursor = 0;
+    this._skidCursor = 0;
+    this._skidDirty = false;
+    this._pLife.fill(0);
+    this._pColor.fill(0);
+    for (let i = 0; i < this.maxParticles; i++) {
+      writeScaleTranslateMatrix(this._pMatrices, i * 16, 0, 0, 0, 0, -999, 0);
+    }
+    this._skidAge.fill(0);
+    this._skidBaseAlpha.fill(0);
+    this._skidColors.fill(0);
+    for (let i = 0; i < this.maxSkidmarks; i++) {
+      writeScaleTranslateMatrix(this._skidMatrices, i * 16, 0, 0, 0, 0, -999, 0);
+    }
+    this._vehicleWheelPrev.clear();
+    this._vehiclePrevDriftTier.clear();
+    if (this._particleMesh) {
+      this._particleMesh.thinInstanceBufferUpdated('matrix');
+      this._particleMesh.thinInstanceBufferUpdated('color');
+    }
+    if (this._skidMesh) {
+      this._skidMesh.thinInstanceBufferUpdated('matrix');
+      this._skidMesh.thinInstanceBufferUpdated('color');
+    }
   }
 
   spawnParticle(x, y, z, vx, vy, vz, r, g, b, a, size, life, gravity = 9.8) {

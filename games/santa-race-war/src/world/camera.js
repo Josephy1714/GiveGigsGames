@@ -263,6 +263,7 @@ export class CameraRig {
     canvas.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('pointercancel', this._onPointerUp);
     canvas.addEventListener('wheel', this._onWheel, { passive: true });
   }
 
@@ -271,6 +272,7 @@ export class CameraRig {
     this._canvas.removeEventListener('pointerdown', this._onPointerDown);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
+    window.removeEventListener('pointercancel', this._onPointerUp);
     this._canvas.removeEventListener('wheel', this._onWheel);
     this._canvas = null;
   }
@@ -279,8 +281,10 @@ export class CameraRig {
     if (mode === 'chase' || mode === 'hood') {
       this.driveMode = mode;
       this.mode = mode;
+      this._dragging = false;
     } else if (mode === 'garage') {
       this.mode = 'garage';
+      this._dragging = false;
     }
   }
 
@@ -488,10 +492,12 @@ export class CameraRig {
       const fwd = vehicleState.forward || { x: 0, y: 0, z: 1 };
       const up = vehicleState.up || WORLD_UP;
       const dir = this.lookBack ? { x: -fwd.x, y: -fwd.y, z: -fwd.z } : fwd;
+      const fwdOffset = this.lookBack ? -1.6 : 1.15;
+      const upOffset = this.lookBack ? 1.15 : 1.05;
       desiredPos = {
-        x: pos.x + fwd.x * 1.15 + up.x * 1.05,
-        y: pos.y + fwd.y * 1.15 + up.y * 1.05,
-        z: pos.z + fwd.z * 1.15 + up.z * 1.05,
+        x: pos.x + fwd.x * fwdOffset + up.x * upOffset,
+        y: pos.y + fwd.y * fwdOffset + up.y * upOffset,
+        z: pos.z + fwd.z * fwdOffset + up.z * upOffset,
       };
       desiredTarget = {
         x: desiredPos.x + dir.x * 18,
@@ -641,10 +647,12 @@ export class CameraRig {
       const fwd = vehicleState.forward || { x: 0, y: 0, z: 1 };
       const up = vehicleState.up || WORLD_UP;
       const dir = this.lookBackP2 ? { x: -fwd.x, y: -fwd.y, z: -fwd.z } : fwd;
+      const fwdOffset = this.lookBackP2 ? -1.6 : 1.15;
+      const upOffset = this.lookBackP2 ? 1.15 : 1.05;
       desiredPos = {
-        x: pos.x + fwd.x * 1.15 + up.x * 1.05,
-        y: pos.y + fwd.y * 1.15 + up.y * 1.05,
-        z: pos.z + fwd.z * 1.15 + up.z * 1.05,
+        x: pos.x + fwd.x * fwdOffset + up.x * upOffset,
+        y: pos.y + fwd.y * fwdOffset + up.y * upOffset,
+        z: pos.z + fwd.z * fwdOffset + up.z * upOffset,
       };
       desiredTarget = {
         x: desiredPos.x + dir.x * 18,
@@ -750,6 +758,12 @@ export class CameraRig {
 
   dispose() {
     this.detachControls();
+    if (this.scene) {
+      this.scene.activeCameras = [];
+      if (this.scene.activeCamera === this.camera || this.scene.activeCamera === this.cameraP2) {
+        this.scene.activeCamera = null;
+      }
+    }
     if (this.cameraP2) {
       this.cameraP2.dispose();
       this.cameraP2 = null;

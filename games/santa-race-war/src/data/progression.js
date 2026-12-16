@@ -1,6 +1,13 @@
 import { MODE_IDS } from '../contracts.js';
 import { CARS, UPGRADE_PART_IDS, MAX_UPGRADE_LEVEL } from './cars.js';
 
+function isCompetitiveMode(m) {
+  if (!m) return false;
+  if (m.modeId === MODE_IDS.FREE_ROAM) return false;
+  if (m.modeId === MODE_IDS.TIME_TRIAL && m.totalRacers != null && Number(m.totalRacers) < 2) return false;
+  return true;
+}
+
 /**
  * 18 Achievements across Racing, Battle, Stunt, and Holiday categories.
  */
@@ -12,7 +19,7 @@ export const ACHIEVEMENTS = Object.freeze([
     name: 'North Pole Rookie',
     description: 'Finish your first race or time trial.',
     rewardCoins: 150,
-    check: (save, m) => (save?.career?.racesPlayed || 0) >= 1 || (m && !m.isBattle && m.rank >= 1),
+    check: (save, m) => (save?.career?.racesPlayed || 0) >= 1 || (m && !m.isBattle && m.modeId !== MODE_IDS.FREE_ROAM && m.rank >= 1),
   },
   {
     id: 'gp-champion',
@@ -20,7 +27,12 @@ export const ACHIEVEMENTS = Object.freeze([
     name: 'Sleigh GP Champion',
     description: 'Win a Grand Prix or Knockout race in 1st place.',
     rewardCoins: 300,
-    check: (save, m) => (save?.career?.wins || 0) >= 1 || (m?.rank === 1 && !m?.isBattle),
+    check: (save, m) =>
+      (save?.career?.wins || 0) >= 1 ||
+      (m?.rank === 1 &&
+        !m?.isBattle &&
+        isCompetitiveMode(m) &&
+        (!m?.modeId || m.modeId === MODE_IDS.GRAND_PRIX || m.modeId === MODE_IDS.KNOCKOUT || m.modeId === MODE_IDS.TIME_TRIAL)),
   },
   {
     id: 'ace-podium',
@@ -28,7 +40,7 @@ export const ACHIEVEMENTS = Object.freeze([
     name: 'Ace of the Arctic',
     description: 'Finish on the podium (Top 3) in Ace difficulty.',
     rewardCoins: 450,
-    check: (_save, m) => m?.difficulty === 'ace' && m?.rank > 0 && m?.rank <= 3,
+    check: (_save, m) => isCompetitiveMode(m) && m?.difficulty === 'ace' && m?.rank > 0 && m?.rank <= 3,
   },
   {
     id: 'reverse-master',
@@ -36,7 +48,7 @@ export const ACHIEVEMENTS = Object.freeze([
     name: 'Mirror Track Legend',
     description: 'Win any race running in Reverse direction.',
     rewardCoins: 350,
-    check: (_save, m) => !!m?.reverse && m?.rank === 1,
+    check: (_save, m) => m?.modeId !== MODE_IDS.FREE_ROAM && !m?.isBattle && !!m?.reverse && m?.rank === 1,
   },
   {
     id: 'marathon-sleigh',
@@ -216,17 +228,23 @@ const DIFFICULTY_MULT = Object.freeze({
 export function computeMatchRewards(matchSummary = {}) {
   const rank = Number(matchSummary.rank) || 0;
   const isBattle = !!matchSummary.isBattle;
-  const diffMult = DIFFICULTY_MULT[matchSummary.difficulty] || 1.0;
-  const reverseBonusMult = matchSummary.reverse ? 1.15 : 1.0;
+  const isFreeRoam = matchSummary.modeId === MODE_IDS.FREE_ROAM;
+  const isSoloTimeTrial = matchSummary.modeId === MODE_IDS.TIME_TRIAL && matchSummary.totalRacers != null && Number(matchSummary.totalRacers) < 2;
+  const diffMult = (isFreeRoam || isSoloTimeTrial) ? 1.0 : (DIFFICULTY_MULT[matchSummary.difficulty] || 1.0);
+  const reverseBonusMult = (!isFreeRoam && !isBattle && matchSummary.reverse) ? 1.15 : 1.0;
 
-  let placementCoins = 60;
-  if (rank === 1) placementCoins = isBattle ? 260 : 280;
-  else if (rank === 2) placementCoins = 190;
-  else if (rank === 3) placementCoins = 140;
-  else if (rank > 3) placementCoins = Math.max(60, 120 - (rank - 3) * 15);
+  let placementCoins = 0;
+  if (!isFreeRoam) {
+    placementCoins = 60;
+    if (isSoloTimeTrial) placementCoins = 120;
+    else if (rank === 1) placementCoins = isBattle ? 260 : 280;
+    else if (rank === 2) placementCoins = 190;
+    else if (rank === 3) placementCoins = 140;
+    else if (rank > 3) placementCoins = Math.max(60, 120 - (rank - 3) * 15);
+  }
 
   const koCoins = Math.max(0, Number(matchSummary.kos) || 0) * 35;
-  const hitCoins = Math.max(0, Number(matchSummary.hitsLanded) || 0) * 10;
+  const hitCoins = Math.max(0, Number(matchSummary.hitsLanded ?? matchSummary.hits) || 0) * 10;
   const stuntCoins = Math.max(0, Number(matchSummary.stunts) || 0) * 20;
   const driftCoins = Math.max(0, Number(matchSummary.driftsMagenta) || 0) * 25;
   const overtakeCoins = Math.max(0, Number(matchSummary.overtakes) || 0) * 8;
@@ -311,13 +329,14 @@ export function applyMatchProgression(save, matchSummary = {}) {
 
   const rank = Number(matchSummary.rank) || 0;
   const isBattle = Boolean(matchSummary.isBattle);
+  const competitive = isCompetitiveMode(matchSummary);
   const rewards = computeMatchRewards(matchSummary);
   save.coins = Math.max(0, Math.round((save.coins || 0) + (rewards.total || 0)));
 
   if (isBattle) {
     save.career.battlesPlayed = (save.career.battlesPlayed || 0) + 1;
     if (rank === 1) save.career.battleWins = (save.career.battleWins || 0) + 1;
-  } else {
+  } else if (competitive) {
     save.career.racesPlayed = (save.career.racesPlayed || 0) + 1;
     if (rank === 1) save.career.wins = (save.career.wins || 0) + 1;
     if (rank > 0 && rank <= 3) save.career.podiums = (save.career.podiums || 0) + 1;
@@ -363,8 +382,8 @@ export function applyMatchProgression(save, matchSummary = {}) {
   });
 
   const metricDeltas = {
-    podiums: rank > 0 && rank <= 3 ? 1 : 0,
-    wins: rank === 1 ? 1 : 0,
+    podiums: (competitive || isBattle) && rank > 0 && rank <= 3 ? 1 : 0,
+    wins: (competitive || isBattle) && rank === 1 ? 1 : 0,
     overtakes,
     kos,
     hitsLanded,
@@ -374,7 +393,13 @@ export function applyMatchProgression(save, matchSummary = {}) {
     coinsCollected,
   };
 
-  const challenges = generateSessionChallenges(save.challenges.seed || 1);
+  let challenges = generateSessionChallenges(save.challenges.seed || 1);
+  if (challenges.every((ch) => Boolean(save.challenges.completed[ch.id]))) {
+    save.challenges.seed = (Number(save.challenges.seed) || 1) + 1;
+    save.challenges.progress = {};
+    save.challenges.completed = {};
+    challenges = generateSessionChallenges(save.challenges.seed);
+  }
   const completedChallenges = [];
   for (const ch of challenges) {
     if (save.challenges.completed[ch.id]) continue;

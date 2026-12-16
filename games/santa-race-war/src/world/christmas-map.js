@@ -304,7 +304,9 @@ function isInBranchOpening(t, branch, side) {
   const entry = branch.entryT;
   const exit = branch.exitT;
   const windowHalf = 0.024;
-  return Math.abs(t - entry) < windowHalf || Math.abs(t - exit) < windowHalf;
+  const dEntry = Math.abs(t - entry);
+  const dExit = Math.abs(t - exit);
+  return Math.min(dEntry, 1 - dEntry) < windowHalf || Math.min(dExit, 1 - dExit) < windowHalf;
 }
 
 function isInOpenWorldPortal(sample, sideName, openWorld) {
@@ -627,9 +629,11 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
   // Keep rails/posts outside the smooth gpGuardrails barrier (halfWidth + 1.78) and keep all
   // sub-deck beams strictly below the banked road underside (BUG-09 & BUG-11).
   const trussBuf = createBuffer();
-  const isViaductSample = (s) =>
-    (s.zone === 'glacier-viaduct' && s.pos.y >= 15.5) ||
-    (s.pos.y >= 16.5 && s.zone !== 'starlight-ramp' && s.zone !== 'starlight-ramp-crest');
+  const isViaductSample = (s) => {
+    if (s.zone === 'starlight-ramp' || s.zone === 'starlight-ramp-crest') return false;
+    const terrainY = options.heightAt ? options.heightAt(s.pos.x, s.pos.z) : 0;
+    return (s.zone === 'glacier-viaduct' && s.pos.y >= 7.5) || (s.pos.y - terrainY >= 4.0 && s.pos.y >= 9.0);
+  };
   const getBankSafeUndersideY = (s) =>
     s.pos.y - Math.abs(s.binormal?.y || 0) * (s.halfWidth + 2.0);
 
@@ -678,7 +682,8 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
     }
 
     // Support piers, cross-girders, X-braces, and cantilevered knee-braces every 4 samples (bank-safe Y)
-    if (i % 4 === 0 && s.pos.y >= 17.0) {
+    const sampleTerrainY = options.heightAt ? options.heightAt(s.pos.x, s.pos.z) : 0;
+    if (i % 4 === 0 && (sLowY - sampleTerrainY) >= 4.0) {
       const pierHeight = Math.max(4.0, sLowY + 5.2);
       const pierY = sLowY - pierHeight * 0.5 - 0.65;
       const pierOffset = s.halfWidth - 1.6;
@@ -749,7 +754,12 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
     }
     const cols = archSteps + 1;
     for (let i = 0; i < cavernSamples.length - 1; i++) {
+      const portalCut = openWorld && (
+        isInOpenWorldPortal(cavernSamples[i], 'inside', true) ||
+        isInOpenWorldPortal(cavernSamples[i + 1], 'inside', true)
+      );
       for (let a = 0; a < archSteps; a++) {
+        if (portalCut && a < Math.floor(archSteps * 0.45)) continue;
         const p0 = baseV + i * cols + a;
         const p1 = baseV + (i + 1) * cols + a;
         const p2 = p1 + 1;
@@ -763,9 +773,11 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
       const s = cavernSamples[i];
       const archR = s.halfWidth + 2.6;
       const archH = 11.8;
+      const portalCut = openWorld && isInOpenWorldPortal(s, 'inside', true);
 
       if (i % 3 === 0) {
         for (const frac of [0.26, 0.4, 0.5, 0.6, 0.74]) {
+          if (portalCut && frac < 0.45) continue;
           const theta = frac * Math.PI;
           const lat = -Math.cos(theta) * archR;
           const h = Math.sin(theta) * archH;
@@ -785,6 +797,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
       if (i % 5 === 0) {
         const ribSegs = 8;
         for (let r = 0; r < ribSegs; r++) {
+          if (portalCut && r < Math.floor(ribSegs * 0.45)) continue;
           const th0 = (r / ribSegs) * Math.PI;
           const th1 = ((r + 1) / ribSegs) * Math.PI;
           const x0 = s.pos.x - s.binormal.x * Math.cos(th0) * (archR - 0.3) + s.normal.x * Math.sin(th0) * (archH - 0.3);
@@ -836,8 +849,12 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
   meshes.push(gantryStar);
 
   // Star Arch over Starlight Mega-Ramp crest (only if circuit includes a starlight ramp)
-  if (samples.some((s) => s.zone === 'starlight-ramp-crest' || s.zone === 'starlight-ramp')) {
-    const rampSample = trackSpline.sampleAtT(0.90);
+  const rampCrestSamples = samples.filter((s) => s.zone === 'starlight-ramp-crest' || s.zone === 'starlight-ramp');
+  if (rampCrestSamples.length > 0) {
+    let rampSample = rampCrestSamples[0];
+    for (let i = 1; i < rampCrestSamples.length; i++) {
+      if (rampCrestSamples[i].pos.y > rampSample.pos.y) rampSample = rampCrestSamples[i];
+    }
     const archSpan = rampSample.width + 5;
     for (const side of [-1, 1]) {
       const pillar = MeshBuilder.CreateCylinder(`starArchPillar_${side}`, { diameter: 1.4, height: 11, tessellation: 10 }, scene);
@@ -997,7 +1014,7 @@ function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes, option
     // Frame the 4 cardinal Colosseum entrances with Golden Festive Gateway Pillars (wide +-12.4m clear corridor)
     const gateBuf = createBuffer();
     const gateAngles = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
-    const gateR = tiers.midRing.outerRadius - 2.0;
+    const gateR = (tiers.midRing.outerRadius - 0.55) * Math.cos(Math.PI / 8);
     for (let g = 0; g < gateAngles.length; g++) {
       const a = gateAngles[g];
       const gx = Math.cos(a) * gateR;
@@ -1005,7 +1022,7 @@ function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes, option
       const tx = -Math.sin(a);
       const tz = Math.cos(a);
       for (const s of [-1, 1]) {
-        appendBoxToBuffer(gateBuf, gx + tx * s * 12.4, 6.2, gz + tz * s * 12.4, 2.0, 10.5, 2.0, a);
+        appendBoxToBuffer(gateBuf, gx + tx * s * 12.4, 5.2, gz + tz * s * 12.4, 2.0, 12.8, 2.0, a);
       }
       appendBoxToBuffer(gateBuf, gx, 11.4, gz, 2.2, 1.5, 27.0, a);
     }
@@ -1312,7 +1329,7 @@ function buildFrozenLakeSheet(scene, mats, root, colliders, meshes) {
  * Build the persistent 3D meshes and Havok static colliders for both North Pole GP
  * and Snowglobe Colosseum inside one unified 3D world.
  */
-function buildConnectorCauseways(scene, mats, root, colliders, meshes, heightAt) {
+function buildConnectorCauseways(scene, mats, root, colliders, meshes, heightAt, trackSpline = null) {
   const bySurface = new Map();
   const archBuf = createBuffer();
   const shoulderBuf = createBuffer();
@@ -1320,10 +1337,17 @@ function buildConnectorCauseways(scene, mats, root, colliders, meshes, heightAt)
   for (let r = 0; r < WORLD_CONNECTOR_ROADS.length; r++) {
     const road = WORLD_CONNECTOR_ROADS[r];
     const hw = (road.width ?? 16) * 0.5;
+    const nodes = road.nodes.map((nd) => ({ ...nd }));
+    if (trackSpline && nodes.length > 0 && road.id !== 'north-lake-causeway') {
+      const proj = trackSpline.projectPoint(nodes[0]);
+      if (proj && proj.distanceToCenterline <= proj.halfWidth + 12) {
+        nodes[0].y = proj.pos.y + (proj.binormal?.y || 0) * (proj.lateralOffset || 0);
+      }
+    }
     const pts = [];
-    for (let n = 0; n < road.nodes.length - 1; n++) {
-      const a = road.nodes[n];
-      const b = road.nodes[n + 1];
+    for (let n = 0; n < nodes.length - 1; n++) {
+      const a = nodes[n];
+      const b = nodes[n + 1];
       const steps = 6;
       for (let s = 0; s < steps; s++) {
         const u = s / steps;
@@ -1334,7 +1358,7 @@ function buildConnectorCauseways(scene, mats, root, colliders, meshes, heightAt)
         });
       }
     }
-    pts.push({ ...road.nodes[road.nodes.length - 1] });
+    pts.push({ ...nodes[nodes.length - 1] });
 
     const samples = pts.map((p, idx) => {
       const prev = pts[Math.max(0, idx - 1)];
@@ -1443,7 +1467,7 @@ export function buildChristmasMap(scene, trackSpline, arenaDef, options = {}) {
   const tree = buildGiantChristmasTree(scene, mats, root, colliders, meshes);
   buildFrozenLakeSheet(scene, mats, root, colliders, meshes);
   if (options.openWorld) {
-    buildConnectorCauseways(scene, mats, root, colliders, meshes, options.heightAt);
+    buildConnectorCauseways(scene, mats, root, colliders, meshes, options.heightAt, trackSpline);
   }
 
   return {

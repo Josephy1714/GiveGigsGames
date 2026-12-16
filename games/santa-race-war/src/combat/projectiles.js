@@ -86,6 +86,13 @@ export function computeHomingVelocity(
       };
       // Proportional Navigation steering acceleration perpendicular to velocity
       const pnAccel = crossTo({ x: 0, y: 0, z: 0 }, omega, curDir);
+      const pnMag = Math.hypot(pnAccel.x, pnAccel.y, pnAccel.z);
+      if (pnMag > 1.2) {
+        const s = 1.2 / pnMag;
+        pnAccel.x *= s;
+        pnAccel.y *= s;
+        pnAccel.z *= s;
+      }
       const pnWeight = clamp(navGain * 0.35, 0.2, 1.5);
 
       desiredDir.x = los.x + pnAccel.x * pnWeight;
@@ -491,6 +498,11 @@ export class ProjectileManager {
   startHyperShunt(owner, options = {}) {
     const ownerState = getVehicleState(owner);
     if (!ownerState) return null;
+    const prevShunt = this.shunts.get(ownerState.id);
+    if (prevShunt) {
+      prevShunt.auraMesh?.dispose?.();
+      this.shunts.delete(ownerState.id);
+    }
     const duration = options.duration ?? 4.0;
     const dirSign = options.reverse ? -1 : 1;
     ownerState.hyperShuntTimer = Math.max(ownerState.hyperShuntTimer || 0, duration);
@@ -551,6 +563,22 @@ export class ProjectileManager {
   }
 
   /**
+   * Cancel and clean up an active Hyper Shunt (e.g., when a vehicle resets/recovers).
+   */
+  cancelShunt(vehicleId) {
+    const shunt = this.shunts.get(vehicleId);
+    if (!shunt) return;
+    const vs = getVehicleState(shunt.ownerVehicle);
+    if (vs) {
+      vs.hyperShuntTimer = 0;
+      vs.hyperShuntActive = false;
+      vs.hyperShuntDir = null;
+    }
+    shunt.auraMesh?.dispose?.();
+    this.shunts.delete(vehicleId);
+  }
+
+  /**
    * Step all projectiles, vortices, quakes, EMP storms, and active Hyper Shunts.
    */
   step(dt = FIXED_DT, vehicles = [], context = {}) {
@@ -583,12 +611,25 @@ export class ProjectileManager {
       p.age += stepDt;
 
       if (p.type === ITEM_IDS.CANDY_CANE_MISSILE) {
-        const target =
+        let target =
           p.targetVehicle ||
           vehicles.find((v) => getVehicleState(v)?.id === p.targetId) ||
           null;
-        const targetState = getVehicleState(target);
-        const validTarget = targetState && !targetState.eliminated ? targetState : null;
+        let targetState = getVehicleState(target);
+        let validTarget = targetState && !targetState.eliminated ? targetState : null;
+        if (!validTarget && vehicles.length > 1) {
+          target = findBestTarget(
+            p.position,
+            normalizeTo({ x: 0, y: 0, z: 1 }, p.velocity),
+            p.ownerId,
+            vehicles,
+            { rearAim: false, maxRange: 95, minDot: 0.45 }
+          );
+          targetState = getVehicleState(target);
+          validTarget = targetState && !targetState.eliminated ? targetState : null;
+          p.targetVehicle = target;
+          p.targetId = validTarget?.id || null;
+        }
 
         let splineTangent = null;
         if (track) {
@@ -625,6 +666,10 @@ export class ProjectileManager {
         p.position.x += p.velocity.x * stepDt;
         p.position.y += p.velocity.y * stepDt;
         p.position.z += p.velocity.z * stepDt;
+
+        if (arena && clampPointToArena(p.position, p.velocity, arena, arena.radius ?? 0, 0.8, 0.2)) {
+          p.done = true;
+        }
 
         // Smooth 3D terrain/track-hugging elevation tracking (climbs ramps/viaducts cleanly)
         const vDir = normalizeTo({ x: 0, y: 0, z: 1 }, p.velocity);
@@ -663,7 +708,7 @@ export class ProjectileManager {
           const veh = vehicles[v];
           const vs = getVehicleState(veh);
           if (!vs || vs.eliminated || !vs.position) continue;
-          if (vs.id === p.ownerId && p.age < 0.3) continue;
+          if (vs.id === p.ownerId && (!p.rearAim || p.age < 0.85)) continue;
           if (dist3(p.position, vs.position) <= p.hitRadius) {
             hitFn(
               veh,
@@ -759,6 +804,12 @@ export class ProjectileManager {
             };
             p.velocity.x = p.velocity.x * 0.92 + desired.x * 0.08;
             p.velocity.z = p.velocity.z * 0.92 + desired.z * 0.08;
+            const hLen = Math.hypot(p.velocity.x, p.velocity.z);
+            if (hLen > 1e-4) {
+              const s = p.speed / hLen;
+              p.velocity.x *= s;
+              p.velocity.z *= s;
+            }
           }
         }
         p.position.x += p.velocity.x * stepDt;
@@ -813,7 +864,12 @@ export class ProjectileManager {
                 },
                 makeHitContext(p.ownerVehicle)
               );
-            } else if ((vs.invulnTimer || 0) <= 0) {
+            } else if (
+              (vs.invulnTimer || 0) <= 0 &&
+              (vs.northStarTimer || 0) <= 0 &&
+              (vs.hyperShuntTimer || 0) <= 0 &&
+              (vs.shieldTimer || 0) <= 0
+            ) {
               const heightAboveBase = clamp((vs.position.y - p.position.y) / 9.0, 0, 1);
               const liftFactor = lerp(1.0, 0.18, heightAboveBase);
               applyVehicleImpulse(veh, {
@@ -825,7 +881,7 @@ export class ProjectileManager {
           }
         }
 
-        // Lift loose gifts / drops within 10m vortex
+        // Lift loose gifts / drops / collectibles within 10m vortex
         if (hazards?.drops) {
           for (let d = 0; d < hazards.drops.length; d++) {
             const drop = hazards.drops[d];
@@ -838,6 +894,21 @@ export class ProjectileManager {
               drop.velocity.x += (-dz * inv * 12 - dx * inv * 6) * stepDt;
               drop.velocity.z += (dx * inv * 12 - dz * inv * 6) * stepDt;
               drop.velocity.y += 28 * stepDt;
+            }
+          }
+        }
+        if (Array.isArray(context.collectibles)) {
+          for (let c = 0; c < context.collectibles.length; c++) {
+            const item = context.collectibles[c];
+            if (!item || item.collected || item.active === false || !item.velocity || !item.position) continue;
+            const dx = item.position.x - p.position.x;
+            const dz = item.position.z - p.position.z;
+            const hDist = Math.hypot(dx, dz);
+            if (hDist <= p.radius) {
+              const inv = hDist > 1e-4 ? 1 / hDist : 0;
+              item.velocity.x += (-dz * inv * 12 - dx * inv * 6) * stepDt;
+              item.velocity.z += (dx * inv * 12 - dz * inv * 6) * stepDt;
+              item.velocity.y += 28 * stepDt;
             }
           }
         }
@@ -908,6 +979,7 @@ export class ProjectileManager {
                   type: ITEM_IDS.EMP_AURORA,
                   attackerId: p.ownerId,
                   empDuration: p.slowDuration,
+                  nonDamaging: true,
                   point: { ...vs.position },
                 },
                 makeHitContext(p.ownerVehicle)
@@ -975,11 +1047,18 @@ export class ProjectileManager {
             }
           );
         }
-      } else if (typeof track.projectPoint === 'function') {
-        const proj = track.projectPoint(vs.position);
+      } else if (typeof track.projectWithBranches === 'function' || typeof track.projectPoint === 'function') {
+        const proj =
+          typeof track.projectWithBranches === 'function'
+            ? track.projectWithBranches(vs.position)
+            : track.projectPoint(vs.position);
         const dirSign = shunt.dirSign || (context.reverse ? -1 : 1);
         if (proj) {
-          const ahead = typeof track.sampleAtS === 'function' ? track.sampleAtS(proj.s + 14 * dirSign) : null;
+          const ahead = proj.branchId && typeof track.sampleBranchAtS === 'function'
+            ? track.sampleBranchAtS(proj.branchId, proj.s + 14 * dirSign)
+            : typeof track.sampleAtS === 'function'
+              ? track.sampleAtS(proj.s + 14 * dirSign)
+              : null;
           const aimPt = ahead?.pos || proj.pos;
           const toAim = normalizeTo(
             { x: 0, y: 0, z: 1 },
@@ -1032,6 +1111,8 @@ export class ProjectileManager {
           y: Math.max(0, hillAssistY),
           z: (desiredVz - curVel.z) * mass * steerForceScale,
         });
+      } else {
+        vs.hyperShuntDir = null;
       }
 
       if (shunt.auraMesh && vs.position) {
@@ -1076,6 +1157,12 @@ export class ProjectileManager {
     }
     this.active.length = 0;
     for (const shunt of this.shunts.values()) {
+      const vs = getVehicleState(shunt.ownerVehicle);
+      if (vs) {
+        vs.hyperShuntTimer = 0;
+        vs.hyperShuntActive = false;
+        vs.hyperShuntDir = null;
+      }
       shunt.auraMesh?.dispose?.();
     }
     this.shunts.clear();

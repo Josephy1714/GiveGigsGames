@@ -13,6 +13,7 @@ export class EventBus {
    * @returns {() => void}
    */
   on(type, handler) {
+    if (typeof handler !== 'function') return () => {};
     let set = this._listeners.get(type);
     if (!set) {
       set = new Set();
@@ -42,7 +43,11 @@ export class EventBus {
     const set = this._listeners.get(type);
     if (!set || set.size === 0) return;
     for (const handler of Array.from(set)) {
-      handler(payload);
+      try {
+        handler(payload);
+      } catch (err) {
+        console?.warn?.(`EventBus listener error for "${type}":`, err);
+      }
     }
   }
 
@@ -62,6 +67,8 @@ export const EVENT_TYPES = Object.freeze({
   DRIFT_TURBO: 'vehicle:drift_turbo',
   ITEM_PICKUP: 'item:pickup',
   ITEM_USE: 'item:use',
+  ITEM_BLOCKED: 'item:blocked',
+  ITEM_ROULETTE_TICK: 'item:roulette_tick',
   KO: 'combat:ko',
   CROWN_CHANGE: 'battle:crown',
   ACHIEVEMENT: 'career:achievement',

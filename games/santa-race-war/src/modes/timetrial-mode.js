@@ -28,6 +28,10 @@ function round2(v) {
   return Math.round((Number(v) || 0) * 100) / 100;
 }
 
+function round4(v) {
+  return Math.round((Number(v) || 0) * 10000) / 10000;
+}
+
 /**
  * Quantize a 3D ghost frame for compact 10 Hz storage compatible with SaveManager (`santa-race-war:ghosts:v1`).
  * Output tuple: [t, x, y, z, yaw] (or [t, x, y, z, yaw, progress] when progress is finite).
@@ -42,7 +46,7 @@ export function quantizeGhostFrame(frame) {
       round2(wrapAngle(Number(frame[4]) || 0)),
     ];
     if (Number.isFinite(frame[5])) {
-      out.push(round2(frame[5]));
+      out.push(round4(frame[5]));
     }
     return out;
   }
@@ -51,7 +55,7 @@ export function quantizeGhostFrame(frame) {
   const yaw = Number.isFinite(frame?.yaw)
     ? frame.yaw
     : frame?.forward
-      ? Math.atan2(frame.forward.x || 0, frame.forward.z || 1)
+      ? Math.atan2(frame.forward.x || 0, frame.forward.z ?? 1)
       : 0;
 
   const out = [
@@ -62,7 +66,7 @@ export function quantizeGhostFrame(frame) {
     round2(wrapAngle(yaw)),
   ];
   if (Number.isFinite(frame?.progress)) {
-    out.push(round2(frame.progress));
+    out.push(round4(frame.progress));
   }
   return out;
 }
@@ -112,11 +116,12 @@ export class GhostPlayer {
     return this;
   }
 
-  loadFromStorage(saveManager, modeId = MODE_IDS.TIME_TRIAL, reverse = false) {
+  loadFromStorage(saveManager, modeId = MODE_IDS.TIME_TRIAL, reverse = false, trackId = null) {
     const ghosts = saveManager?.loadGhosts ? saveManager.loadGhosts() : null;
     if (!ghosts) return false;
-    const key = `${modeId}:${reverse ? -1 : 1}`;
-    const entry = ghosts[key];
+    const dir = reverse ? -1 : 1;
+    const key = trackId ? `${modeId}:${trackId}:${dir}` : `${modeId}:${dir}`;
+    const entry = ghosts[key] || (trackId ? ghosts[`${modeId}:${dir}`] : null);
     if (!entry || !Array.isArray(entry.frames)) return false;
     this.setFrames(entry.frames);
     return this.frames.length > 0;
@@ -226,7 +231,12 @@ export function createTimeTrialMode() {
       const fallbackFrames = ctx.ghostFrames || ctx.savedGhost?.frames || [];
       this.ghostPlayer = new GhostPlayer(fallbackFrames);
       if (!this.ghostPlayer.hasFrames() && ctx.saveManager) {
-        this.ghostPlayer.loadFromStorage(ctx.saveManager, this.id, Boolean(this.ctx.reverse));
+        this.ghostPlayer.loadFromStorage(
+          ctx.saveManager,
+          this.id,
+          Boolean(this.ctx.reverse),
+          this.ctx.trackId || null
+        );
       }
 
       const player = this._getPlayerState();
@@ -255,16 +265,20 @@ export function createTimeTrialMode() {
     _recordGhostFrame(player, timeSec) {
       if (!player) return;
       const yaw = player.forward
-        ? Math.atan2(player.forward.x || 0, player.forward.z || 1)
+        ? Math.atan2(player.forward.x || 0, player.forward.z ?? 1)
         : 0;
-      this.recordedFrames.push(
-        quantizeGhostFrame({
-          t: timeSec,
-          position: player.position || { x: 0, y: 0, z: 0 },
-          yaw,
-          progress: player.totalProgress ?? 0,
-        })
-      );
+      const q = quantizeGhostFrame({
+        t: timeSec,
+        position: player.position || { x: 0, y: 0, z: 0 },
+        yaw,
+        progress: player.totalProgress ?? 0,
+      });
+      const last = this.recordedFrames[this.recordedFrames.length - 1];
+      if (last && Math.abs(last[0] - q[0]) < 1e-4) {
+        this.recordedFrames[this.recordedFrames.length - 1] = q;
+      } else {
+        this.recordedFrames.push(q);
+      }
     },
 
     consumeStarterNitro(car = null) {
@@ -420,6 +434,7 @@ export function createTimeTrialMode() {
       const p = player || this._getPlayerState() || {};
       return {
         modeId: this.id,
+        trackId: this.ctx?.trackId || null,
         direction: this.ctx?.reverse ? -1 : 1,
         reverse: Boolean(this.ctx?.reverse),
         timeMs: Math.round(this.elapsed * 1000),

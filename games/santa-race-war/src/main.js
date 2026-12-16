@@ -265,9 +265,9 @@ export class SantaRaceWarApp {
       throw new Error(`Havok failed to initialize: ${this.havokCtx?.error || 'missing plugin'}`);
     }
 
-    this.menus.setLoadingProgress(64, 'Sculpting North Pole GP & Snowglobe Colosseum…');
-    this.world = buildWorld(this.engineCtx.scene, { quality });
-    this._worldTrackId = this.world.trackId || 'north-pole-gp';
+    this.menus.setLoadingProgress(64, 'Sculpting Candy Plaza & Snowglobe Colosseum…');
+    this.world = buildWorld(this.engineCtx.scene, { trackId: 'village-colosseum-dash', quality });
+    this._worldTrackId = this.world.trackId || 'village-colosseum-dash';
     this._worldOpenWorld = Boolean(this.world.openWorld);
 
     // Place garage turntable in Christmas Plaza overlooking Start Gantry & Giant Tree
@@ -286,11 +286,13 @@ export class SantaRaceWarApp {
     });
     this.particles = new VfxParticles(this.engineCtx.scene, {
       snowCount: this.engineCtx.getPreset().snowCount,
+      maxSnowCount: 900,
     });
     this.minimap = new MinimapRenderer(this.hud.getMinimapCanvas(), {
       track: this.world.trackSpline,
     });
     this.inputManager = createInputManager({
+      canvas: this.canvas,
       settings: this.saveManager.data.settings,
     });
 
@@ -328,10 +330,11 @@ export class SantaRaceWarApp {
       this.events.on(EVENT_TYPES.LAP_COMPLETE, (p) => {
         const veh = this.vehicles.find((v) => v.id === p?.vehicleId);
         if (veh?.isPlayer || p?.isPlayer) {
+          const prefix = veh?.id === 'player2' ? 'P2 ' : (this.matchConfig?.splitScreen ? 'P1 ' : '');
           if (p?.finalLap ?? p?.isFinalLap) {
-            this.hud.showToast('🔥 FINAL LAP!', 'gold', 2.4);
+            this.hud.showToast(`🔥 ${prefix}FINAL LAP!`, 'gold', 2.4);
           } else {
-            this.hud.showToast(`🏁 Lap ${p?.lap}`, 'info', 1.8);
+            this.hud.showToast(`🏁 ${prefix}Lap ${p?.lap}`, 'info', 1.8);
           }
         }
       }),
@@ -374,6 +377,10 @@ export class SantaRaceWarApp {
       this.events.on(EVENT_TYPES.KO, (p) => {
         if (!p) return;
         if (p.attackerIsPlayer) {
+          if (p.attackerId === 'player2') {
+            this.hud.showToast(`💥 P2 KO! ${p.victimName || 'Rival'}`, 'gold', 2.2);
+            return;
+          }
           this._koStreak = (this._koStreak || 0) + 1;
           this._koStreakTimer = 8.0;
           this.cameraRig?.triggerShake(0.42, 0.28);
@@ -412,18 +419,21 @@ export class SantaRaceWarApp {
       this.events.on(EVENT_TYPES.STUNT_LAND, (p) => {
         const veh = this.vehicles.find((v) => v.id === p?.vehicleId);
         if (veh?.isPlayer) {
-          this._matchStunts = (this._matchStunts || 0) + 1;
-          this.hud.showToast('🌀 STUNT BOOST!', 'gold', 1.5);
+          if (veh.id === 'player') {
+            this._matchStunts = (this._matchStunts || 0) + 1;
+          }
+          const prefix = veh.id === 'player2' ? 'P2 ' : (this.matchConfig?.splitScreen ? 'P1 ' : '');
+          this.hud.showToast(`🌀 ${prefix}STUNT BOOST!`, 'gold', 1.5);
         }
       }),
       this.events.on(EVENT_TYPES.OVERTAKE, (p) => {
-        if (p?.isPlayer) {
+        if (p?.isPlayer && (!p.vehicleId || p.vehicleId === 'player')) {
           this._matchOvertakes = (this._matchOvertakes || 0) + 1;
         }
       }),
       this.events.on(EVENT_TYPES.ITEM_USE, (p) => {
         const veh = this.vehicles.find((v) => v.id === p?.vehicleId);
-        if (veh?.isPlayer) {
+        if (veh?.isPlayer && veh.id === 'player') {
           this._matchItemsUsed = (this._matchItemsUsed || 0) + 1;
         }
       }),
@@ -434,6 +444,7 @@ export class SantaRaceWarApp {
     if (!settings) return;
     if (this.engineCtx && settings.quality && settings.quality !== this.engineCtx.getQuality()) {
       this.engineCtx.setQuality(settings.quality);
+      this.particles?.setSnowCount?.(this.engineCtx.getPreset().snowCount);
     }
     this.inputManager?.setSettings(settings);
     this.audio?.setVolumes(settings);
@@ -801,6 +812,7 @@ export class SantaRaceWarApp {
   }
 
   _clearMatchEntities() {
+    this.particles?.reset?.();
     this._clearBattleWorldVisuals();
     this.exploreWorld?.dispose?.();
     this.exploreWorld = null;
@@ -876,6 +888,9 @@ export class SantaRaceWarApp {
     this._prevDriftTier = [0, 0];
     this._prevNitroActive = [false, false];
     this._accumulator = 0;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     this.inputManager?.clear?.();
     this.inputManager?.setSplitScreen(splitScreen);
 
@@ -883,13 +898,16 @@ export class SantaRaceWarApp {
     const track = this.world.trackSpline;
     const arena = this.world.arenaData;
 
-    this.collisions = new CollisionSystem(scene, this.events);
+    this.collisions = new CollisionSystem(scene, this.events, {
+      heavyRamThreshold: modeId === MODE_IDS.ORNAMENT_WAR ? 22 : 18,
+    });
     this.interactables = new InteractablesManager(scene, {
       events: this.events,
       shadowGen: this.engineCtx.shadowGenerator,
       track: isBattle ? null : track,
       arena: isBattle ? arena : null,
       modeId,
+      itemsEnabled,
     });
     if (isExplore && arena) {
       this.interactables.addArenaBoostPads?.(arena);
@@ -897,7 +915,7 @@ export class SantaRaceWarApp {
     this.combat = new CombatManager(scene, {
       events: this.events,
       track: isBattle ? null : track,
-      arena: isBattle ? arena : null,
+      arena: (isBattle || isExplore) ? arena : null,
       modeId,
       deferModeRules: true,
     });
@@ -1032,14 +1050,16 @@ export class SantaRaceWarApp {
 
     // Initialize mode
     const savedGhosts = isTimeTrial ? this.saveManager.loadGhosts() : {};
-    const ghostKey = `${modeId}:${reverse ? -1 : 1}`;
+    const ghostKey = `${modeId}:${this._worldTrackId}:${reverse ? -1 : 1}`;
     this.matchContext = this.modeManager.startMode(modeId, {
       modeId,
+      trackId: this._worldTrackId,
       difficulty,
       reverse,
       itemsEnabled,
       racerCount,
       totalLaps: 3,
+      heavyRamThreshold: modeId === MODE_IDS.ORNAMENT_WAR ? 22 : 18,
       vehicles: this.vehicles,
       track: isBattle ? null : track,
       arena: isBattle ? arena : null,
@@ -1048,7 +1068,7 @@ export class SantaRaceWarApp {
       audio: this.audio,
       particles: this.particles,
       saveManager: this.saveManager,
-      savedGhost: savedGhosts[ghostKey] || null,
+      savedGhost: savedGhosts[ghostKey] || savedGhosts[`${modeId}:${reverse ? -1 : 1}`] || null,
       bestLapMs: isTimeTrial ? (this.saveManager.data?.career?.bestLapMs ?? null) : null,
       externalArenaPresents: isBattle && modeId === MODE_IDS.PRESENT_RUSH,
     });
@@ -1148,6 +1168,9 @@ export class SantaRaceWarApp {
   resumeMatch() {
     if (this.state !== GAME_STATES.PAUSED) return;
     this.menus.hidePause();
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     this.state = this._prePauseState || GAME_STATES.PLAYING;
     this._accumulator = 0;
     this._lastTime = performance.now();
@@ -1197,6 +1220,7 @@ export class SantaRaceWarApp {
 
   _recoverVehicle(veh) {
     if (!veh) return;
+    this.combat?.projectiles?.cancelShunt?.(veh.id);
     const isBattle = BATTLE_MODES.has(this.matchConfig?.modeId);
     const isExplore = this.matchConfig?.modeId === MODE_IDS.FREE_ROAM;
     const current = veh.node?.position ?? veh.state.position;
@@ -1206,7 +1230,26 @@ export class SantaRaceWarApp {
     let yaw = 0;
     if (isBattle) {
       const pads = this.world.arenaData.spawnPads || [];
-      const pad = pads[0] || { x: 0, y: 2.0, z: 38, yaw: Math.PI };
+      const stormR = this.modeManager?.activeMode?.stormRadius ?? 80;
+      let pad = pads[0] || { x: 0, y: 2.0, z: 38, yaw: Math.PI };
+      let bestScore = -Infinity;
+      for (let i = 0; i < pads.length; i++) {
+        const candidate = pads[i];
+        const rFromCenter = Math.hypot(candidate.x, candidate.z);
+        const insideStorm = rFromCenter < Math.max(12, stormR - 4);
+        let nearestRival = Infinity;
+        for (let j = 0; j < this.vehicles.length; j++) {
+          const other = this.vehicles[j];
+          if (!other || other.id === veh.id || other.state?.eliminated || !other.state?.position) continue;
+          const d = Math.hypot(other.state.position.x - candidate.x, other.state.position.z - candidate.z);
+          if (d < nearestRival) nearestRival = d;
+        }
+        const score = (insideStorm ? 1000 : -rFromCenter * 5) + Math.min(nearestRival, 60);
+        if (score > bestScore) {
+          bestScore = score;
+          pad = candidate;
+        }
+      }
       pos = { x: pad.x, y: pad.y + 0.85, z: pad.z };
       yaw = pad.yaw ?? Math.atan2(-pad.x, -pad.z);
     } else if (isExplore) {
@@ -1349,8 +1392,14 @@ export class SantaRaceWarApp {
     const activeModeForAi = this.modeManager?.activeMode;
     const modeCtxForAi = activeModeForAi?.ctx;
     const aiContext = {
+      modeId: this.matchConfig?.modeId,
+      itemsEnabled,
       track: this.world.trackSpline,
       arena: this.world.arenaData,
+      arenaState: activeModeForAi?.getArenaState?.() || {},
+      obstacles: this.matchConfig?.modeId === MODE_IDS.ENDLESS
+        ? (activeModeForAi?.getTrafficObstacles?.() || [])
+        : [],
       reverse: Boolean(this.matchConfig?.reverse),
       vehicles: this.vehicles,
       itemBoxes: this.interactables?.itemBoxes || [],
@@ -1364,6 +1413,10 @@ export class SantaRaceWarApp {
 
     for (let i = 0; i < this.vehicles.length; i++) {
       const veh = this.vehicles[i];
+      if (veh.state?.eliminated) {
+        this.inputsById[veh.id] = createVehicleInput();
+        continue;
+      }
       if (!veh.isPlayer) {
         const ai = this.aiControllers.get(veh.id);
         if (ai) {
@@ -1471,8 +1524,10 @@ export class SantaRaceWarApp {
         vehState.nitro = clamp((vehState.nitro || 0) + 0.16, 0, 1);
       },
       onStuntRamp: (veh) => {
+        const vehState = veh.getState?.() ?? (veh.state || veh);
+        const mass = Math.max(400, vehState?.mass ?? veh.mass ?? 1080);
         veh.applyBoost(1.2, 1.24);
-        veh.applyImpulse({ x: 0, y: 1850, z: 0 });
+        veh.applyImpulse({ x: 0, y: mass * 2.1, z: 0 });
       },
       onTrainHit: (veh, point) => {
         const vehState = veh.getState?.() ?? (veh.state || veh);
@@ -1581,7 +1636,7 @@ export class SantaRaceWarApp {
     const endResult = this.modeManager.getEndResult() || {};
     const standings = endResult.standings || this.modeManager.getScoreboard() || [];
     const pState = this.playerVehicle.getState();
-    const playerEntry = standings.find((s) => s.isPlayer) || {};
+    const playerEntry = standings.find((s) => s.id === 'player') || standings.find((s) => s.isPlayer) || {};
     const rank = playerEntry.rank ?? pState.rank ?? 1;
     const isBattle = BATTLE_MODES.has(this.matchConfig?.modeId);
 
@@ -1629,6 +1684,7 @@ export class SantaRaceWarApp {
       splitScreen: Boolean(this.matchConfig?.splitScreen),
       rank,
       p2Rank,
+      medal: endResult.medal || null,
       bestLapMs: matchSummary.bestLapMs,
       rewards,
       coinsEarned: rewards.total + (matchSummary.exploreSummary?.coinsEarned || 0),
@@ -1755,31 +1811,30 @@ export class SantaRaceWarApp {
       this._syncBattleWorldVisuals(dt);
     }
 
-    // Battle Lock-On target for camera
-    let lockTarget = null;
-    if (BATTLE_MODES.has(this.matchConfig?.modeId) && this.vehicles.length > 1) {
+    // Battle Lock-On target for P1 & P2 cameras independently
+    const findLockTarget = (selfState) => {
+      if (!selfState || !BATTLE_MODES.has(this.matchConfig?.modeId) || this.vehicles.length <= 1) return null;
+      let target = null;
       let bestDistSq = Infinity;
       for (const v of this.vehicles) {
-        if (v.isPlayer || v.state.eliminated) continue;
-        if (v.state.hasCrown) {
-          lockTarget = v.state.position;
-          break;
-        }
-        const dx = v.state.position.x - pState.position.x;
-        const dz = v.state.position.z - pState.position.z;
+        if (v.id === selfState.id || v.state?.eliminated) continue;
+        if (v.state?.hasCrown) return v.state.position;
+        const dx = v.state.position.x - selfState.position.x;
+        const dz = v.state.position.z - selfState.position.z;
         const d2 = dx * dx + dz * dz;
         if (d2 < bestDistSq) {
           bestDistSq = d2;
-          lockTarget = v.state.position;
+          target = v.state.position;
         }
       }
-    }
+      return target;
+    };
 
     const groundHeightAt = (x, z, refY) => this._sampleCameraGroundHeight(x, z, refY);
-    this.cameraRig.update(pState, dt, { lockOnTarget: lockTarget, groundHeightAt });
+    this.cameraRig.update(pState, dt, { lockOnTarget: findLockTarget(pState), groundHeightAt });
     const p2State = this.matchConfig?.splitScreen ? this.player2Vehicle?.getState() : null;
     if (p2State) {
-      this.cameraRig.updatePlayer2(p2State, dt, { lockOnTarget: lockTarget, groundHeightAt });
+      this.cameraRig.updatePlayer2(p2State, dt, { lockOnTarget: findLockTarget(p2State), groundHeightAt });
     }
     this.engineCtx.updateShadowCenter(pState.position);
     this.particles.update(
@@ -1833,30 +1888,45 @@ export class SantaRaceWarApp {
       ? (activeMode?.timeRemaining ?? modeCtx?.timeRemaining ?? 0)
       : (modeCtx?.elapsed || this.matchContext?.elapsed || 0);
 
+    const modeId = this.matchConfig?.modeId;
+    const activeTotalLaps = modeCtx?.totalLaps || this.matchContext?.totalLaps || 3;
+    const isTimeTrial = modeId === MODE_IDS.TIME_TRIAL;
+    const isKnockout = modeId === MODE_IDS.KNOCKOUT;
+    const isEndless = modeId === MODE_IDS.ENDLESS;
+    const activeRacers = isKnockout ? this.vehicles.filter((v) => !v.state?.eliminated).length : this.vehicles.length;
+    const formatLapLabel = (st) => {
+      if (isBattle) return `SCORE ${Math.floor(st.score || 0)}`;
+      if (isExplore) return 'FREE EXPLORE';
+      if (isEndless) return `OVERTAKES ${activeMode?.overtakes || 0} · L${st.lap || 1}`;
+      if (isKnockout) return `ALIVE ${activeRacers} · L${st.lap || 1}`;
+      return `LAP ${st.lap || 1} / ${activeTotalLaps}`;
+    };
+    const ttStarterNitros = isTimeTrial ? (activeMode?.starterNitros ?? pState.starterNitros ?? 0) : 0;
+    const ttHeldMeta = isTimeTrial && !pState.heldItem && ttStarterNitros > 0
+      ? { icon: '⚡', name: `Starter Nitro ×${ttStarterNitros}`, hint: 'Press E for burst boost' }
+      : null;
+
     this.hud.update({
       dt,
       visible: true,
       splitScreen: Boolean(this.matchConfig?.splitScreen),
       speedlineIntensity,
-      modeLabel: MODE_DISPLAY_NAMES[this.matchConfig?.modeId] || 'GRAND PRIX',
+      modeLabel: MODE_DISPLAY_NAMES[modeId] || 'GRAND PRIX',
       rank: pState.rank || 1,
       lap: pState.lap || 1,
-      totalLaps: this.matchContext?.totalLaps || 3,
-      lapLabel: isBattle
-        ? `SCORE ${Math.floor(pState.score || 0)}`
-        : isExplore
-          ? 'FREE EXPLORE'
-          : `LAP ${pState.lap || 1} / ${this.matchContext?.totalLaps || 3}`,
+      totalLaps: activeTotalLaps,
+      lapLabel: formatLapLabel(pState),
       elapsedSec: displayTimeSec,
       splitDeltaSec: pState.splitDeltaSec ?? activeMode?.splitDeltaSec ?? null,
       speedKmh: pState.speedKmh || 0,
       speedUnit: this.saveManager.data.settings?.speedUnit || 'kmh',
-      gear: pState.gear || 1,
+      gear: pState.gear ?? 1,
       nitroRatio: pState.nitro ?? 1,
       driftActive: pState.driftActive,
       driftTime: pState.driftTime,
       driftTier: pState.driftTier,
       heldItem: pState.heldItem,
+      heldItemMeta: ttHeldMeta,
       heldItemCharges: pState.dashCharges || 0,
       rouletteActive: (pState.rouletteTimer || 0) > 0,
       rouletteDisplayItem: pState.rouletteDisplayItem || null,
@@ -1864,7 +1934,7 @@ export class SantaRaceWarApp {
       exploreProgress: exploreSummary,
       coins: pState.coins || 0,
       comboText: pState.slipstreamActive ? 'SLIPSTREAM' : (pState.miniTurboTimer > 0 ? 'TURBO' : ''),
-      scoreboard: isBattle || this.matchConfig?.modeId === MODE_IDS.KNOCKOUT ? scoreboard : null,
+      scoreboard: isBattle || isKnockout || (isEndless && Boolean(this.matchConfig?.splitScreen)) ? scoreboard : null,
       countdownText,
       rocketHint: this.state === GAME_STATES.COUNTDOWN,
       wrongWay: isExplore ? false : pState.wrongWay,
@@ -1872,14 +1942,10 @@ export class SantaRaceWarApp {
       p2: p2State ? {
         rank: p2State.rank || 2,
         lap: p2State.lap || 1,
-        totalLaps: this.matchContext?.totalLaps || 3,
-        lapLabel: isBattle
-          ? `SCORE ${Math.floor(p2State.score || 0)}`
-          : isExplore
-            ? 'FREE EXPLORE'
-            : `LAP ${p2State.lap || 1} / ${this.matchContext?.totalLaps || 3}`,
+        totalLaps: activeTotalLaps,
+        lapLabel: formatLapLabel(p2State),
         speedKmh: p2State.speedKmh || 0,
-        gear: p2State.gear || 1,
+        gear: p2State.gear ?? 1,
         nitroRatio: p2State.nitro ?? 1,
         coins: p2State.coins || 0,
         driftActive: p2State.driftActive,
