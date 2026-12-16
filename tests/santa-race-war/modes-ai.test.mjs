@@ -399,6 +399,16 @@ test('RaceAIController scales lookahead (12-38m), steers toward curve, brakes on
     obstacles: [{ position: { ...obsSample.pos }, radius: 4.0 }],
   });
   assert.notEqual(aiAce.lastBestLane, 2, 'Center lane (index 2) should be penalized by obstacle');
+
+  const cut = track.sampleBranchAt('frost-shortcut', 0.45);
+  car.position = { ...cut.pos };
+  car.forward = { ...cut.tangent };
+  car.right = { ...cut.binormal };
+  car.speedMps = 22;
+  aiAce.step(1 / 60, car, { track });
+  const aim = aiAce.lastTargetPos;
+  const aimOnCut = track.projectToBranch('frost-shortcut', aim);
+  assert.ok(aimOnCut && aimOnCut.distanceToCenterline < 8, `AI on Frost Shortcut aimed ${aimOnCut?.distanceToCenterline}m off the cut`);
 });
 
 // 8. Battle AI: 5 states, 3-ray whiskers (-35, 0, +35), ramp aiming, 1.0s stuck recovery

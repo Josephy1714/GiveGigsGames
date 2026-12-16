@@ -257,38 +257,364 @@ export class TrackSpline {
     }
   }
 
+  _interpBranchSamples(samples, s) {
+    const last = samples.length - 1;
+    const target = clamp(s, 0, samples[last].s || 0);
+    let i1 = 1;
+    while (i1 < last && samples[i1].s < target) i1++;
+    const i0 = Math.max(0, i1 - 1);
+    const s0 = samples[i0];
+    const s1 = samples[i1];
+    const span = Math.max(1e-4, (s1.s || 0) - (s0.s || 0));
+    const u = clamp((target - (s0.s || 0)) / span, 0, 1);
+    return {
+      pos: {
+        x: lerp(s0.pos.x, s1.pos.x, u),
+        y: lerp(s0.pos.y, s1.pos.y, u),
+        z: lerp(s0.pos.z, s1.pos.z, u),
+      },
+      tangent: normalizeTo(vec3(), {
+        x: lerp(s0.tangent.x, s1.tangent.x, u),
+        y: lerp(s0.tangent.y, s1.tangent.y, u),
+        z: lerp(s0.tangent.z, s1.tangent.z, u),
+      }, s0.tangent),
+      width: lerp(s0.width, s1.width, u),
+    };
+  }
+
+  _bezierPoint(p0, c0, c1, p1, u) {
+    const v = 1 - u;
+    const a = v * v * v;
+    const b = 3 * v * v * u;
+    const c = 3 * v * u * u;
+    const d = u * u * u;
+    return {
+      x: a * p0.x + b * c0.x + c * c1.x + d * p1.x,
+      y: a * p0.y + b * c0.y + c * c1.y + d * p1.y,
+      z: a * p0.z + b * c0.z + c * c1.z + d * p1.z,
+    };
+  }
+
+  _polylineLength(points) {
+    let length = 0;
+    for (let i = 1; i < points.length; i++) length += dist3(points[i - 1], points[i]);
+    return length;
+  }
+
+  _polylineRadius(points) {
+    let minR = Infinity;
+    for (let i = 1; i < points.length - 1; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const c = points[i + 1];
+      const ab = Math.hypot(b.x - a.x, b.z - a.z);
+      const bc = Math.hypot(c.x - b.x, c.z - b.z);
+      const ca = Math.hypot(a.x - c.x, a.z - c.z);
+      const area = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) * 0.5;
+      if (area < 1e-5 || ab < 1e-4 || bc < 1e-4) continue;
+      const radius = (ab * bc * ca) / (4 * area);
+      if (radius < minR) minR = radius;
+    }
+    return Number.isFinite(minR) ? minR : 999;
+  }
+
+  _samplePolyline(points, distance) {
+    if (!points.length) return { x: 0, y: 0, z: 0 };
+    if (distance <= 0) return { ...points[0] };
+    let walked = 0;
+    for (let i = 1; i < points.length; i++) {
+      const seg = dist3(points[i - 1], points[i]);
+      if (walked + seg >= distance || i === points.length - 1) {
+        const u = seg > 1e-6 ? clamp((distance - walked) / seg, 0, 1) : 0;
+        return {
+          x: lerp(points[i - 1].x, points[i].x, u),
+          y: lerp(points[i - 1].y, points[i].y, u),
+          z: lerp(points[i - 1].z, points[i].z, u),
+        };
+      }
+      walked += seg;
+    }
+    return { ...points[points.length - 1] };
+  }
+
+  _appendPoints(target, points, skipFirst) {
+    const start = skipFirst ? 1 : 0;
+    for (let i = start; i < points.length; i++) target.push(points[i]);
+  }
+
+  _parentSpanPoints(fromS, toS) {
+    const length = Math.abs(toS - fromS);
+    const steps = Math.max(2, Math.ceil(length / 2));
+    const points = [];
+    for (let i = 0; i <= steps; i++) {
+      const sample = this.sampleAtS(fromS + (toS - fromS) * (i / steps));
+      points.push({ x: sample.pos.x, y: sample.pos.y, z: sample.pos.z });
+    }
+    return points;
+  }
+
   /**
-   * Pull each shortcut onto the parent road for the first and last stretch.
-   * The join then shares the circuit height and centerline, and peels away
-   * over a short ramp instead of starting as a separate slab beside the road.
+   * Heading-matched curve between two road frames. Handle lengths are chosen
+   * so the peel keeps a wide radius instead of hooking at the join.
+   */
+  _fitHeadingCurve(startPos, startTan, endPos, endTan) {
+    const chord = Math.hypot(endPos.x - startPos.x, endPos.z - startPos.z);
+    if (chord < 1.5) {
+      return { points: [{ ...startPos }, { ...endPos }], minRadius: 999, length: chord };
+    }
+    let best = null;
+    const steps = Math.max(18, Math.ceil(chord / 1.6));
+    for (let a = 0.22; a <= 1.42; a += 0.06) {
+      for (let b = 0.22; b <= 1.42; b += 0.06) {
+        const h0 = Math.max(6, chord * a);
+        const h1 = Math.max(6, chord * b);
+        const c0 = {
+          x: startPos.x + startTan.x * h0,
+          y: startPos.y + (startTan.y || 0) * h0,
+          z: startPos.z + startTan.z * h0,
+        };
+        const c1 = {
+          x: endPos.x - endTan.x * h1,
+          y: endPos.y - (endTan.y || 0) * h1,
+          z: endPos.z - endTan.z * h1,
+        };
+        const points = [];
+        let reverse = false;
+        let prevDir = null;
+        for (let i = 0; i <= steps; i++) {
+          const point = this._bezierPoint(startPos, c0, c1, endPos, i / steps);
+          if (points.length) {
+            const prev = points[points.length - 1];
+            const dx = point.x - prev.x;
+            const dz = point.z - prev.z;
+            const span = Math.hypot(dx, dz);
+            if (span > 1e-4) {
+              const dir = { x: dx / span, z: dz / span };
+              if (prevDir && dir.x * prevDir.x + dir.z * prevDir.z < 0.2) reverse = true;
+              prevDir = dir;
+            }
+          }
+          points.push(point);
+        }
+        if (reverse) continue;
+        const length = this._polylineLength(points);
+        const minRadius = this._polylineRadius(points);
+        const score = minRadius - Math.max(0, length - chord * 1.45) * 0.2;
+        if (!best || score > best.score) best = { points, minRadius, length, score };
+      }
+    }
+    return best || { points: [{ ...startPos }, { ...endPos }], minRadius: 1, length: chord };
+  }
+
+  _chooseJoinMerge(samples, lead, fromEnd) {
+    const total = samples[samples.length - 1].s || 0;
+    const maxMerge = Math.min(total * 0.46, Math.max(lead + 28, total - lead - 24));
+    let best = null;
+    for (let merge = lead + 32; merge <= maxMerge + 0.01; merge += 8) {
+      let curve;
+      if (!fromEnd) {
+        const startProj = this.projectPoint(samples[0].pos);
+        const start = this.sampleAtS(startProj.s + lead);
+        const inner = this._interpBranchSamples(samples, merge);
+        curve = this._fitHeadingCurve(start.pos, start.tangent, inner.pos, inner.tangent);
+      } else {
+        const endProj = this.projectPoint(samples[samples.length - 1].pos);
+        const end = this.sampleAtS(endProj.s - lead);
+        const inner = this._interpBranchSamples(samples, total - merge);
+        curve = this._fitHeadingCurve(inner.pos, inner.tangent, end.pos, end.tangent);
+      }
+      const candidate = { merge, curve, minRadius: curve.minRadius };
+      if (!best || candidate.minRadius > best.minRadius + 0.4) best = candidate;
+      if (candidate.minRadius >= 16) return candidate;
+    }
+    return best;
+  }
+
+  _fitShortcutThroughMid(samples, lead) {
+    const total = samples[samples.length - 1].s || 0;
+    const startProj = this.projectPoint(samples[0].pos);
+    const endProj = this.projectPoint(samples[samples.length - 1].pos);
+    const start = this.sampleAtS(startProj.s + lead);
+    const end = this.sampleAtS(endProj.s - lead);
+    let best = null;
+    for (const frac of [0.5, 0.42, 0.58]) {
+      const mid = this._interpBranchSamples(samples, total * frac);
+      const before = this._interpBranchSamples(samples, Math.max(0, total * frac - 8));
+      const after = this._interpBranchSamples(samples, Math.min(total, total * frac + 8));
+      const midTan = normalizeTo(vec3(), {
+        x: after.pos.x - before.pos.x,
+        y: after.pos.y - before.pos.y,
+        z: after.pos.z - before.pos.z,
+      }, mid.tangent);
+      const first = this._fitHeadingCurve(start.pos, start.tangent, mid.pos, midTan);
+      const second = this._fitHeadingCurve(mid.pos, midTan, end.pos, end.tangent);
+      const points = first.points.concat(second.points.slice(1));
+      const minRadius = Math.min(first.minRadius, second.minRadius, this._polylineRadius(points));
+      if (!best || minRadius > best.minRadius) {
+        best = { points, minRadius, start, end, startProj, endProj };
+      }
+    }
+    return best;
+  }
+
+  _redistributeBranch(samples, points) {
+    const source = samples.map((sample) => ({
+      width: sample.width,
+      halfWidth: sample.halfWidth,
+      surfaceId: sample.surfaceId,
+      bankRad: sample.bankRad,
+    }));
+    const length = Math.max(1e-3, this._polylineLength(points));
+    const last = samples.length - 1;
+    for (let i = 0; i <= last; i++) {
+      const u = last > 0 ? i / last : 0;
+      const pos = this._samplePolyline(points, length * u);
+      const src = source[Math.round(u * last)];
+      const sample = samples[i];
+      sample.pos.x = pos.x;
+      sample.pos.y = pos.y;
+      sample.pos.z = pos.z;
+      sample.x = pos.x;
+      sample.y = pos.y;
+      sample.z = pos.z;
+      sample.width = src.width;
+      sample.halfWidth = src.halfWidth;
+      sample.surfaceId = src.surfaceId;
+      sample.bankRad = src.bankRad;
+      sample.s = length * u;
+      sample.distance = sample.s;
+      sample.t = u;
+    }
+    const mergedLen = samples[last].s || length;
+    for (let i = 0; i <= last; i++) {
+      const fromEnd = mergedLen - samples[i].s;
+      if (samples[i].surfaceId === SURFACE_IDS.BLACK_ICE && (samples[i].s < 56 || fromEnd < 56)) {
+        samples[i].surfaceId = SURFACE_IDS.SNOW_DUSTED;
+      }
+    }
+  }
+
+  /**
+   * Replace the first and last stretch of a shortcut with a merge curve.
+   * The curve leaves and rejoins along the parent heading, so a car can peel
+   * off and rejoin without crossing the circuit sideways.
+   */
+  _mergeBranchJoins(samples) {
+    if (!Array.isArray(samples) || samples.length < 6 || this.samples.length < 2) return;
+    const last = samples.length - 1;
+    const total = Math.max(1e-3, samples[last].s || 0);
+    if (total < 56) return;
+    const lead = 14;
+    const startProj = this.projectPoint(samples[0].pos);
+    const endProj = this.projectPoint(samples[last].pos);
+    if (!startProj?.pos || !endProj?.pos || !startProj.tangent || !endProj.tangent) return;
+
+    const entry = this._chooseJoinMerge(samples, lead, false);
+    const exit = this._chooseJoinMerge(samples, lead, true);
+    const room = total - 28;
+    const endRadius = Math.min(entry?.minRadius || 0, exit?.minRadius || 0);
+    const endsFit = entry && exit && entry.merge + exit.merge <= room;
+    let points = null;
+
+    if (endsFit && endRadius >= 13.5) {
+      const entryLead = this._parentSpanPoints(startProj.s, startProj.s + lead);
+      const exitLead = this._parentSpanPoints(endProj.s - lead, endProj.s);
+      points = [];
+      this._appendPoints(points, entryLead, false);
+      this._appendPoints(points, entry.curve.points, true);
+      const interiorFrom = entry.merge;
+      const interiorTo = total - exit.merge;
+      if (interiorTo - interiorFrom > 6) {
+        const steps = Math.max(2, Math.ceil((interiorTo - interiorFrom) / 3));
+        for (let i = 1; i < steps; i++) {
+          const hit = this._interpBranchSamples(samples, interiorFrom + (interiorTo - interiorFrom) * (i / steps));
+          points.push({ x: hit.pos.x, y: hit.pos.y, z: hit.pos.z });
+        }
+        const innerEnd = this._interpBranchSamples(samples, interiorTo);
+        points.push({ x: innerEnd.pos.x, y: innerEnd.pos.y, z: innerEnd.pos.z });
+      }
+      this._appendPoints(points, exit.curve.points, true);
+      this._appendPoints(points, exitLead, true);
+    } else {
+      const full = this._fitShortcutThroughMid(samples, lead);
+      if (full && (!endsFit || full.minRadius >= endRadius)) {
+        points = [];
+        this._appendPoints(points, this._parentSpanPoints(full.startProj.s, full.startProj.s + lead), false);
+        this._appendPoints(points, full.points, true);
+        this._appendPoints(points, this._parentSpanPoints(full.endProj.s - lead, full.endProj.s), true);
+      } else if (endsFit) {
+        points = [];
+        this._appendPoints(points, this._parentSpanPoints(startProj.s, startProj.s + lead), false);
+        this._appendPoints(points, entry.curve.points, true);
+        this._appendPoints(points, exit.curve.points, true);
+        this._appendPoints(points, this._parentSpanPoints(endProj.s - lead, endProj.s), true);
+      }
+    }
+    if (!points || points.length < 4) return;
+    this._redistributeBranch(samples, points);
+  }
+
+  _smoothBranchHeights(samples) {
+    if (!Array.isArray(samples) || samples.length < 6) return;
+    const last = samples.length - 1;
+    const heightAt = (i) => samples[i].pos.y;
+    const span = (i, j) => Math.max(0.4, Math.hypot(samples[j].pos.x - samples[i].pos.x, samples[j].pos.z - samples[i].pos.z));
+    for (let pass = 0; pass < 10; pass++) {
+      const next = samples.map((sample) => sample.pos.y);
+      for (let i = 2; i <= last - 2; i++) {
+        const gradeIn = Math.abs(heightAt(i) - heightAt(i - 1)) / span(i - 1, i);
+        const gradeOut = Math.abs(heightAt(i + 1) - heightAt(i)) / span(i, i + 1);
+        if (gradeIn < 0.11 && gradeOut < 0.11) continue;
+        next[i] = heightAt(i - 2) * 0.12 + heightAt(i - 1) * 0.28 + heightAt(i) * 0.2 + heightAt(i + 1) * 0.28 + heightAt(i + 2) * 0.12;
+      }
+      for (let i = 2; i <= last - 2; i++) {
+        samples[i].pos.y = next[i];
+        samples[i].y = next[i];
+      }
+    }
+  }
+
+  clampBranchHeightsToTerrain(heightAt) {
+    if (typeof heightAt !== 'function') return;
+    for (const branch of this.getAllBranches()) {
+      const samples = branch.samples;
+      if (!samples || samples.length < 3) continue;
+      let changed = false;
+      for (let i = 1; i < samples.length - 1; i++) {
+        const sample = samples[i];
+        if (sample.pos.y > 14.2) continue;
+        const terr = heightAt(sample.pos.x, sample.pos.z);
+        if (!Number.isFinite(terr)) continue;
+        const maxY = terr + 0.56;
+        if (sample.pos.y > maxY) {
+          sample.pos.y = maxY;
+          sample.y = maxY;
+          changed = true;
+        }
+      }
+      if (!changed) continue;
+      const last = samples.length - 1;
+      for (let i = 0; i <= last; i++) {
+        const prev = samples[Math.max(0, i - 1)];
+        const next = samples[Math.min(last, i + 1)];
+        normalizeTo(samples[i].tangent, {
+          x: next.pos.x - prev.pos.x,
+          y: next.pos.y - prev.pos.y,
+          z: next.pos.z - prev.pos.z,
+        }, samples[i].tangent);
+        samples[i].yaw = Math.atan2(samples[i].tangent.x, samples[i].tangent.z);
+      }
+    }
+  }
+
+  /**
+   * Seat shortcut joins on the parent road, then merge heading so the ribbon
+   * peels off and rejoins along the circuit instead of crossing it sideways.
    */
   _seatBranchEndsOnParent(samples) {
     if (!Array.isArray(samples) || samples.length < 3 || this.samples.length < 2) return;
-    const joinMeters = 36;
+    this._mergeBranchJoins(samples);
     const last = samples.length - 1;
-    const total = Math.max(1e-3, samples[last].s || 0);
-    for (let i = 0; i <= last; i++) {
-      const sample = samples[i];
-      const fromStart = sample.s || 0;
-      const fromEnd = total - fromStart;
-      const edge = Math.min(fromStart, fromEnd);
-      const nearEnd = 1 - smoothstep01(edge / joinMeters);
-      const proj = this.projectPoint(sample.pos);
-      if (!proj?.pos) continue;
-      const dist = Math.hypot(sample.pos.x - proj.pos.x, sample.pos.z - proj.pos.z);
-      const overlap = 1 - smoothstep01((dist - (proj.halfWidth || 10)) / 10);
-      const w = Math.max(nearEnd, overlap);
-      if (w <= 0.001) continue;
-      sample.pos.x = lerp(sample.pos.x, proj.pos.x, nearEnd);
-      sample.pos.z = lerp(sample.pos.z, proj.pos.z, nearEnd);
-      const seated = this.projectPoint(sample.pos);
-      const surfY = seated.pos.y + (seated.binormal?.y || 0) * (seated.lateralOffset || 0);
-      sample.pos.y = lerp(sample.pos.y, surfY, w);
-      sample.x = sample.pos.x;
-      sample.y = sample.pos.y;
-      sample.z = sample.pos.z;
-    }
-
     for (let i = 0; i <= last; i++) {
       const sample = samples[i];
       const seated = this.projectPoint(sample.pos);
@@ -301,6 +627,8 @@ export class TrackSpline {
       sample.y = sample.pos.y;
     }
 
+    this._smoothBranchHeights(samples);
+
     for (let i = 0; i <= last; i++) {
       const prev = samples[Math.max(0, i - 1)];
       const next = samples[Math.min(last, i + 1)];
@@ -310,9 +638,34 @@ export class TrackSpline {
       normalizeTo(samples[i].tangent, { x: tx, y: ty, z: tz }, samples[i].tangent);
       samples[i].yaw = Math.atan2(samples[i].tangent.x, samples[i].tangent.z);
     }
+    const startProj = this.projectPoint(samples[0].pos);
+    const endProj = this.projectPoint(samples[last].pos);
+    if (startProj?.tangent) {
+      samples[0].tangent.x = startProj.tangent.x;
+      samples[0].tangent.y = startProj.tangent.y;
+      samples[0].tangent.z = startProj.tangent.z;
+      samples[0].yaw = Math.atan2(samples[0].tangent.x, samples[0].tangent.z);
+    }
+    if (endProj?.tangent) {
+      samples[last].tangent.x = endProj.tangent.x;
+      samples[last].tangent.y = endProj.tangent.y;
+      samples[last].tangent.z = endProj.tangent.z;
+      samples[last].yaw = Math.atan2(samples[last].tangent.x, samples[last].tangent.z);
+    }
     buildParallelTransportFrames(samples);
     this._alignBranchFramesToParent(samples);
-    for (const s of samples) delete s._baseNormal;
+    for (let i = 0; i <= last; i++) {
+      const prev = samples[Math.max(0, i - 1)];
+      const next = samples[Math.min(last, i + 1)];
+      const span = Math.max(1e-3, dist3(prev.pos, samples[i].pos) + dist3(samples[i].pos, next.pos));
+      const dtx = next.tangent.x - prev.tangent.x;
+      const dty = next.tangent.y - prev.tangent.y;
+      const dtz = next.tangent.z - prev.tangent.z;
+      const dtMag = Math.hypot(dtx, dty, dtz);
+      const sign = (dtx * samples[i].binormal.x + dty * samples[i].binormal.y + dtz * samples[i].binormal.z) >= 0 ? 1 : -1;
+      samples[i].curvature = (dtMag / span) * sign;
+      delete samples[i]._baseNormal;
+    }
   }
 
   /**
@@ -474,6 +827,7 @@ export class TrackSpline {
     buildParallelTransportFrames(samples);
     for (const s of samples) delete s._baseNormal;
     this._seatBranchEndsOnParent(samples);
+    const seatedLength = samples.length ? samples[samples.length - 1].s : accum;
 
     let entryT = def.entryT ?? 0;
     let exitT = def.exitT ?? 0;
@@ -491,7 +845,7 @@ export class TrackSpline {
       exitT,
       side: def.side || 'inside',
       surfaceId: def.surfaceId || SURFACE_IDS.BLACK_ICE,
-      totalLength: accum,
+      totalLength: seatedLength,
       samples,
     };
   }
@@ -810,6 +1164,29 @@ export class TrackSpline {
   }
 
   /**
+   * Sample a branch at arc length s, clamped to the shortcut.
+   * @param {string} branchId
+   * @param {number} s
+   */
+  sampleBranchAtS(branchId, s) {
+    const branch = this.getBranch(branchId);
+    if (!branch || branch.samples.length === 0) return null;
+    const hit = this._interpBranchSamples(branch.samples, s);
+    const clampedS = clamp(s, 0, branch.totalLength || 0);
+    const t = branch.totalLength > 0 ? clampedS / branch.totalLength : 0;
+    const framed = this.sampleBranchAt(branchId, t);
+    return {
+      ...framed,
+      s: clampedS,
+      t,
+      pos: hit.pos,
+      tangent: hit.tangent,
+      width: hit.width,
+      halfWidth: hit.width * 0.5,
+    };
+  }
+
+  /**
    * Project a world position onto a specific alternate branch.
    * @param {string} branchId
    * @param {{x:number,y:number,z:number}} pos
@@ -1058,11 +1435,15 @@ export class TrackSpline {
       state.hasCrossedStart = true;
     }
 
-    // Wrong-way detection
+    // Wrong-way detection. A shortcut can head away from the nearby parent
+    // tangent while the car is still driving the cut correctly.
     if (options.forward) {
-      const effTanX = proj.tangent.x * dir;
-      const effTanY = proj.tangent.y * dir;
-      const effTanZ = proj.tangent.z * dir;
+      let heading = proj.tangent;
+      const path = this.projectWithBranches(pos, state.lastSampleIdx);
+      if (path && path.source !== 'main' && path.tangent) heading = path.tangent;
+      const effTanX = heading.x * dir;
+      const effTanY = heading.y * dir;
+      const effTanZ = heading.z * dir;
       const align = options.forward.x * effTanX + options.forward.y * effTanY + options.forward.z * effTanZ;
       state.wrongWay = align < -0.35;
     } else if (Math.abs(ds) > 0.25) {
@@ -1095,7 +1476,11 @@ export class TrackSpline {
    */
   getRecoveryTransform(posOrS, direction = 1, liftMeters = 0.85) {
     const dir = direction < 0 ? -1 : 1;
-    const proj = typeof posOrS === 'number' ? this.sampleAtS(posOrS) : this.projectPoint(posOrS);
+    let proj = typeof posOrS === 'number' ? this.sampleAtS(posOrS) : this.projectPoint(posOrS);
+    if (typeof posOrS !== 'number') {
+      const path = this.projectWithBranches(posOrS);
+      if (path && path.source !== 'main') proj = path;
+    }
     const lateral = typeof posOrS === 'number'
       ? 0
       : clamp(proj.lateralOffset, -proj.halfWidth * 0.45, proj.halfWidth * 0.45);

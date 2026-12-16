@@ -222,6 +222,7 @@ test('Recovery sees all connector and Colosseum floors while preserving clearanc
 test('Ground-level shortcuts sit on the terrain and join the parent road', () => {
   for (const tid of Object.keys(TRACK_DEFS)) {
     const spline = new TrackSpline(TRACK_DEFS[tid]);
+    spline.clampBranchHeightsToTerrain(createTerrainHeightSampler(spline));
     const heightAt = createTerrainHeightSampler(spline);
     for (const branch of spline.getAllBranches()) {
       const start = branch.samples[0];
@@ -258,9 +259,57 @@ test('Ground-level shortcuts sit on the terrain and join the parent road', () =>
   }
 });
 
+test('Shortcut joins merge with the parent heading and recovery stays on the cut', () => {
+  for (const tid of Object.keys(TRACK_DEFS)) {
+    const spline = new TrackSpline(TRACK_DEFS[tid]);
+    for (const branch of spline.getAllBranches()) {
+      const start = branch.samples[0];
+      const end = branch.samples[branch.samples.length - 1];
+      const startProj = spline.projectPoint(start.pos);
+      const endProj = spline.projectPoint(end.pos);
+      assert.ok(dot3(start.tangent, startProj.tangent) > 0.95, `${tid} ${branch.id} entry heading must follow the parent road`);
+      assert.ok(dot3(end.tangent, endProj.tangent) > 0.95, `${tid} ${branch.id} exit heading must follow the parent road`);
+
+      const early = spline.sampleBranchAtS(branch.id, 12);
+      const late = spline.sampleBranchAtS(branch.id, Math.max(0, branch.totalLength - 12));
+      const earlyParent = spline.projectPoint(early.pos);
+      const lateParent = spline.projectPoint(late.pos);
+      assert.ok(dot3(early.tangent, earlyParent.tangent) > 0.9, `${tid} ${branch.id} entry lead must stay aligned with the parent road`);
+      assert.ok(dot3(late.tangent, lateParent.tangent) > 0.9, `${tid} ${branch.id} exit lead must stay aligned with the parent road`);
+
+      let minRadius = Infinity;
+      const samples = branch.samples;
+      for (let i = 1; i < samples.length - 1; i++) {
+        const a = samples[i - 1].pos;
+        const b = samples[i].pos;
+        const c = samples[i + 1].pos;
+        const ab = Math.hypot(b.x - a.x, b.z - a.z);
+        const bc = Math.hypot(c.x - b.x, c.z - b.z);
+        const ca = Math.hypot(a.x - c.x, a.z - c.z);
+        const area = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) * 0.5;
+        if (area < 1e-6) continue;
+        minRadius = Math.min(minRadius, (ab * bc * ca) / (4 * area));
+      }
+      assert.ok(minRadius >= 12, `${tid} ${branch.id} join radius ${minRadius.toFixed(1)}m is too tight to drive`);
+    }
+  }
+
+  const village = new TrackSpline(TRACK_DEFS['village-colosseum-dash']);
+  const mid = village.sampleBranchAt('gingerbread-alley', 0.62);
+  const state = village.createProgressState(1);
+  village.updateLapProgress(state, village.sampleAtT(0.05).pos, { forward: village.sampleAtT(0.05).tangent });
+  const along = village.updateLapProgress(state, mid.pos, { forward: mid.tangent });
+  assert.equal(along.wrongWay, false, 'Driving Gingerbread Market Cut must not flag wrong way');
+
+  const rec = village.getRecoveryTransform(mid.pos, 1);
+  const back = village.projectToBranch('gingerbread-alley', rec.pos);
+  assert.ok(back.distanceToCenterline < 4, `Recovery left the shortcut, branch distance ${back.distanceToCenterline}`);
+});
+
 test('Rendered snow stays under shortcut pavement so the road can be driven cleanly', () => {
   for (const tid of Object.keys(TRACK_DEFS)) {
     const spline = new TrackSpline(TRACK_DEFS[tid]);
+    spline.clampBranchHeightsToTerrain(createTerrainHeightSampler(spline));
     const heightAt = createTerrainHeightSampler(spline);
     const meshHeightAt = createTerrainMeshSampler(heightAt, spline);
     for (const branch of spline.getAllBranches()) {

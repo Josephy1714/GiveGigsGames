@@ -127,7 +127,7 @@ export function createBall(scene, physics) {
     }
     aggregate.body.setLinearDamping(0.09);
     aggregate.body.setAngularDamping(0.22);
-    aggregate.body.setGravityFactor(0.84);
+    aggregate.body.setGravityFactor(1);
     aggregate.body.setCollisionCallbackEnabled(true);
   }
 
@@ -163,7 +163,7 @@ export function createBall(scene, physics) {
       groundRing.setEnabled(true);
       groundDisc.setEnabled(true);
       if (aggregate?.body) {
-        aggregate.body.setGravityFactor(0.84);
+        aggregate.body.setGravityFactor(1);
         teleportBody(physics.plugin, aggregate, pos, Quaternion.Identity(), Vector3.Zero(), Vector3.Zero());
       } else {
         mesh.position.copyFrom(pos);
@@ -200,7 +200,7 @@ export function createBall(scene, physics) {
       this.frozenTimer = 0;
       this.iceShell.isVisible = false;
       if (aggregate?.body) {
-        aggregate.body.setGravityFactor(0.84);
+        aggregate.body.setGravityFactor(1);
       }
     },
     recordTouch(car) {

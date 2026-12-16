@@ -299,11 +299,72 @@ function appendIcicleToBuffer(buf, tipX, tipY, tipZ, baseX, baseY, baseZ, radius
   }
 }
 
-function isInBranchOpening(t, branch, side, totalLength = 1200) {
+const branchOpeningCache = new WeakMap();
+
+function wrapUnit(t) {
+  return ((t % 1) + 1) % 1;
+}
+
+function tInOpening(t, range) {
+  const tt = wrapUnit(t);
+  if (range.a < 0) return tt >= range.a + 1 || tt <= range.b;
+  if (range.b > 1) return tt >= range.a || tt <= range.b - 1;
+  return tt >= range.a && tt <= range.b;
+}
+
+function openingRangesFor(trackSpline, branch) {
+  const total = Math.max(200, trackSpline.totalLength || 1200);
+  const pad = 10 / total;
+  const hits = [];
+  for (const sample of branch.samples || []) {
+    const proj = trackSpline.projectPoint(sample.pos);
+    if (!proj) continue;
+    const reach = (proj.halfWidth || 10) + (sample.halfWidth || 6) + 3.6;
+    if (proj.distanceToCenterline <= reach) hits.push(wrapUnit(proj.t));
+  }
+  if (hits.length === 0) {
+    const half = Math.min(0.055, Math.max(0.024, 36 / total));
+    return [
+      { a: branch.entryT - half, b: branch.entryT + half },
+      { a: branch.exitT - half, b: branch.exitT + half },
+    ];
+  }
+  hits.sort((a, b) => a - b);
+  const ranges = [];
+  let start = hits[0];
+  let prev = hits[0];
+  for (let i = 1; i < hits.length; i++) {
+    if (hits[i] - prev > 0.035) {
+      ranges.push({ a: start - pad, b: prev + pad });
+      start = hits[i];
+    }
+    prev = hits[i];
+  }
+  ranges.push({ a: start - pad, b: prev + pad });
+  if (ranges.length > 1 && hits[0] < 0.04 && hits[hits.length - 1] > 0.96) {
+    const first = ranges.shift();
+    const last = ranges.pop();
+    ranges.push({ a: last.a, b: first.b + 1 });
+  }
+  return ranges;
+}
+
+function isInBranchOpening(t, branch, side, totalLength = 1200, trackSpline = null) {
   if (!branch || branch.side !== side) return false;
+  if (trackSpline) {
+    let byBranch = branchOpeningCache.get(trackSpline);
+    if (!byBranch) {
+      byBranch = new Map();
+      for (const item of trackSpline.getAllBranches()) {
+        byBranch.set(item.id, openingRangesFor(trackSpline, item));
+      }
+      branchOpeningCache.set(trackSpline, byBranch);
+    }
+    const ranges = byBranch.get(branch.id);
+    if (ranges?.some((range) => tInOpening(t, range))) return true;
+  }
   const entry = branch.entryT;
   const exit = branch.exitT;
-  // Open the inside rail across the seated join and the peel (~36m).
   const windowHalf = Math.min(0.055, Math.max(0.024, 36 / Math.max(200, totalLength)));
   const dEntry = Math.abs(t - entry);
   const dExit = Math.abs(t - exit);
@@ -473,7 +534,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
     for (let i = 0; i <= N; i++) {
       const idx = i % N;
       const s = samples[idx];
-      const skip = i < N && branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength));
+      const skip = i < N && branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength, trackSpline));
       if (!skip && segStart < 0) {
         segStart = i;
       } else if ((skip || i === N) && segStart >= 0) {
@@ -526,7 +587,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
         (s.zone === 'glacier-viaduct' && s.pos.y > 14) ||
         (s.zone === 'starlight-ramp-crest' && s.pos.y > 16) ||
         s.zone === 'aurora-cavern' ||
-        branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength)) ||
+        branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength, trackSpline)) ||
         isInOpenWorldPortal(s, sideName, openWorld)
       );
       if (!skip && segStart < 0) {
@@ -585,7 +646,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
   const railBuf = createBuffer();
   const buildRailSide = (sideSign) => {
     const sideName = sideSign < 0 ? 'inside' : 'outside';
-    const isOpen = (s) => branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength)) ||
+    const isOpen = (s) => branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength, trackSpline)) ||
       isInOpenWorldPortal(s, sideName, openWorld);
     const bottomAt = (s, width) => {
       const lat = sideSign * (s.halfWidth + width);
@@ -716,7 +777,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
       // Viaduct outer decorative & top/mid timber guard rails placed cleanly behind gpGuardrails (halfWidth + 1.78)
       for (const side of [-1, 1]) {
         const sideName = side < 0 ? 'inside' : 'outside';
-        if (branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength) || isInBranchOpening(next.t, b, sideName, trackSpline.totalLength))) {
+        if (branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength, trackSpline) || isInBranchOpening(next.t, b, sideName, trackSpline.totalLength, trackSpline))) {
           continue;
         }
         const ax = s.pos.x + s.binormal.x * side * (s.halfWidth + 1.78);
@@ -732,7 +793,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
     if (i % 2 === 0) {
       for (const side of [-1, 1]) {
         const sideName = side < 0 ? 'inside' : 'outside';
-        if (branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength))) continue;
+        if (branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength, trackSpline))) continue;
         const px = s.pos.x + s.binormal.x * side * (s.halfWidth + 1.78);
         const pz = s.pos.z + s.binormal.z * side * (s.halfWidth + 1.78);
         appendBoxToBuffer(trussBuf, px, s.pos.y + 0.78, pz, 0.4, 1.65, 0.4, s.yaw);

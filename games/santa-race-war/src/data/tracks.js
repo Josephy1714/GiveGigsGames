@@ -150,8 +150,8 @@ export const TRACK_DEFS = Object.freeze({
     },
     boostPads: [
       { t: 0.03, lateralOffset: -3.5, width: 4.5, length: 9, power: 1.0 },
-      { t: 0.16, lateralOffset: 3.0, width: 4.5, length: 9, power: 1.0 },
-      { t: 0.34, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.15 },
+      { t: 0.20, lateralOffset: 3.0, width: 4.5, length: 9, power: 1.0 },
+      { t: 0.375, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.15 },
       { t: 0.51, lateralOffset: -4.0, width: 5.0, length: 10, power: 1.1 },
       { t: 0.69, lateralOffset: 2.5, width: 4.5, length: 9, power: 1.0 },
       { t: 0.88, lateralOffset: 0.0, width: 6.0, length: 12, power: 1.25 },
@@ -250,10 +250,10 @@ export const TRACK_DEFS = Object.freeze({
     },
     boostPads: [
       { t: 0.04, lateralOffset: -3.0, width: 4.5, length: 9, power: 1.05 },
-      { t: 0.24, lateralOffset: 2.5, width: 4.5, length: 9, power: 1.05 },
+      { t: 0.28, lateralOffset: 2.5, width: 4.5, length: 9, power: 1.05 },
       { t: 0.48, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.15 },
       { t: 0.72, lateralOffset: -2.5, width: 4.5, length: 9, power: 1.05 },
-      { t: 0.91, lateralOffset: 0.0, width: 5.5, length: 11, power: 1.2 },
+      { t: 0.945, lateralOffset: 0.0, width: 5.5, length: 11, power: 1.2 },
     ],
     itemBoxes: [
       { t: 0.11, count: 4, spread: 13 },
@@ -349,9 +349,9 @@ export const TRACK_DEFS = Object.freeze({
     boostPads: [
       { t: 0.04, lateralOffset: -3.0, width: 4.5, length: 9, power: 1.05 },
       { t: 0.30, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.15 },
-      { t: 0.52, lateralOffset: -3.5, width: 5.0, length: 10, power: 1.1 },
+      { t: 0.555, lateralOffset: -3.5, width: 5.0, length: 10, power: 1.1 },
       { t: 0.76, lateralOffset: 2.0, width: 4.5, length: 9, power: 1.08 },
-      { t: 0.92, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.18 },
+      { t: 0.965, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.18 },
     ],
     itemBoxes: [
       { t: 0.12, count: 4, spread: 13 },

@@ -338,7 +338,7 @@ export function createBattleManager(scene, physics, audio, onToast) {
       const carrier = ball.spikedToCar;
       if (!carrier.alive || carrier.spikesTimer <= 0 || ball.frozenTimer > 0) {
         if (ball.aggregate?.body) {
-          ball.aggregate.body.setGravityFactor(0.84);
+          ball.aggregate.body.setGravityFactor(1);
           ball.aggregate.body.setLinearVelocity(carrier.vel.scale(1.12).add(carrier.up.scale(5)));
         }
         ball.spikedToCar = null;

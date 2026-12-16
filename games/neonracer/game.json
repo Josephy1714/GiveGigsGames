@@ -43,6 +43,7 @@
         "keyboard": {
             "\u2190 \u2192 / A D": "Switch lanes",
             "\u2191 \u2193 / W S": "Gas / Brake",
+            "Shift or N": "Spend near-miss nitro",
             "C": "Switch camera (Chase / Hood / Arcade)",
             "M": "Toggle 80s synth audio",
             "Space": "Start / Restart",

@@ -9,7 +9,29 @@ import {
 } from '../vendor/babylon.js';
 import { Quaternion } from '../vendor/babylon.js';
 import { sampleStadiumSurface, ARENA } from './arena.js';
-import { teleportBody, applyBodyImpulse } from './physics.js';
+import { teleportBody, applyBodyImpulse, ARENA_GRAVITY, RL_CAR, RL_SCALE } from './physics.js';
+
+const STEER_CURVE = [[0, 0.53356], [500, 0.3193], [1000, 0.18203], [1500, 0.1057], [1750, 0.08507], [3000, 0.03454]];
+const SLIDE_CURVE = [[0, 0.39235], [2500, 0.1261]];
+
+function sampleCurve(points, x) {
+  if (x <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    if (x <= points[i][0]) {
+      const span = points[i][0] - points[i - 1][0];
+      const t = span > 1e-6 ? (x - points[i - 1][0]) / span : 0;
+      return points[i - 1][1] + (points[i][1] - points[i - 1][1]) * t;
+    }
+  }
+  return points[points.length - 1][1];
+}
+
+function throttleTorqueFactor(fwdSpeed) {
+  const uu = Math.abs(fwdSpeed) / RL_SCALE * 100;
+  if (uu >= 1410) return 0;
+  if (uu >= 1400) return 0.1 * (1410 - uu) / 10;
+  return 1 - 0.9 * (uu / 1400);
+}
 
 export const CHASSIS_SPECS = {
   vanguard: {
@@ -22,14 +44,15 @@ export const CHASSIS_SPECS = {
     cabinH: 0.52,
     wheelR: 0.42,
     hitRadius: 1.85,
-    accel: 37,
-    maxDrive: 28.4,
-    maxReverse: 16.6,
-    boostAccel: 16.4,
-    turnRate: 3.12,
-    driftRate: 4.65,
-    pivotRate: 2.45,
-    jumpImpulse: 9.55,
+    accel: 24.9,
+    maxDrive: 21.8,
+    maxReverse: 21.8,
+    boostAccel: 15.5,
+    brakeAccel: 27.3,
+    turnRate: 3.35,
+    driftRate: 4.2,
+    pivotRate: 1.55,
+    jumpImpulse: 4.56,
     inertia: [142, 190, 112],
     shotScale: 1.0,
     flickScale: 1.0,
@@ -46,14 +69,15 @@ export const CHASSIS_SPECS = {
     cabinH: 0.44,
     wheelR: 0.40,
     hitRadius: 1.92,
-    accel: 43.5,
-    maxDrive: 29.8,
-    maxReverse: 17.4,
-    boostAccel: 18.2,
-    turnRate: 3.52,
-    driftRate: 5.2,
-    pivotRate: 2.85,
-    jumpImpulse: 9.85,
+    accel: 26.3,
+    maxDrive: 22.0,
+    maxReverse: 22.0,
+    boostAccel: 16.1,
+    brakeAccel: 27.8,
+    turnRate: 3.55,
+    driftRate: 4.45,
+    pivotRate: 1.7,
+    jumpImpulse: 4.7,
     inertia: [126, 172, 102],
     shotScale: 1.02,
     flickScale: 1.12,
@@ -70,14 +94,15 @@ export const CHASSIS_SPECS = {
     cabinH: 0.62,
     wheelR: 0.46,
     hitRadius: 2.0,
-    accel: 31.5,
-    maxDrive: 27.1,
-    maxReverse: 15.2,
-    boostAccel: 14.4,
-    turnRate: 2.58,
-    driftRate: 4.05,
-    pivotRate: 1.72,
-    jumpImpulse: 9.05,
+    accel: 22.4,
+    maxDrive: 21.4,
+    maxReverse: 21.4,
+    boostAccel: 14.6,
+    brakeAccel: 26.4,
+    turnRate: 3.05,
+    driftRate: 3.85,
+    pivotRate: 1.35,
+    jumpImpulse: 4.42,
     inertia: [170, 224, 134],
     shotScale: 1.07,
     flickScale: 0.96,
@@ -440,8 +465,8 @@ export function createCar(scene, physics, opts) {
       centerOfMass: new Vector3(0, -0.05, 0),
       inertia: new Vector3(spec.inertia[0], spec.inertia[1], spec.inertia[2]),
     });
-    aggregate.body.setLinearDamping(0.05);
-    aggregate.body.setAngularDamping(0.45);
+    aggregate.body.setLinearDamping(0.04);
+    aggregate.body.setAngularDamping(0.12);
     aggregate.body.setCollisionCallbackEnabled(true);
   }
 
@@ -479,9 +504,12 @@ export function createCar(scene, physics, opts) {
     ceilingTimer: 0,
     jumpGrace: 0,
     jumpHoldTimer: 0,
+    jumpMinHoldTimer: 0,
     airTime: 0,
     heldForwardOnTakeoff: false,
     airAngVel: new Vector3(0, 0, 0),
+    slideAmt: 0,
+    superHold: 0,
     impactSpinTimer: 0,
     lastSteer: 0,
     lastThrottle: 0,
@@ -545,9 +573,12 @@ export function createCar(scene, physics, opts) {
       this.ceilingTimer = 0;
       this.jumpGrace = 0;
       this.jumpHoldTimer = 0;
+      this.jumpMinHoldTimer = 0;
       this.airTime = 0;
       this.heldForwardOnTakeoff = false;
       this.airAngVel.set(0, 0, 0);
+      this.slideAmt = 0;
+      this.superHold = 0;
       this.angVel.set(0, 0, 0);
       this.impactSpinTimer = 0;
       this.lastSteer = 0;
@@ -559,7 +590,7 @@ export function createCar(scene, physics, opts) {
       this.hasFlip = false;
       this.flipWindow = 0;
       this.flipSpinTimer = 0;
-      this.flipDuration = 0.44;
+      this.flipDuration = 0.62;
       this.flipElapsed = 0;
       this.flipPrevAngle = 0;
       this.carBumpCooldown = 0;
@@ -768,7 +799,7 @@ export function createCar(scene, physics, opts) {
           dashDir.subtractInPlace(surf.normal.scale(Vector3.Dot(dashDir, surf.normal)));
           if (dashDir.lengthSquared() > 1e-4) {
             dashDir.normalize();
-            const dashBoost = 7.4 + this.dodgePowerTimer * 9.5;
+            const dashBoost = 3.6 + this.dodgePowerTimer * 5.4;
             deltaVel.addInPlace(dashDir.scale(dashBoost));
           }
           this.flipSpinTimer = 0;
@@ -790,6 +821,7 @@ export function createCar(scene, physics, opts) {
         this.flipSpinTimer = 0;
         this.flipCanceled = false;
         this.jumpHoldTimer = 0;
+        this.jumpMinHoldTimer = 0;
 
         // Tangent forward & smooth centripetal curve redirection on ramps/walls
         const projFwd = this.forward.subtract(surf.normal.scale(Vector3.Dot(this.forward, surf.normal)));
@@ -798,7 +830,7 @@ export function createCar(scene, physics, opts) {
         else projFwd.copyFrom(this.forwardXZ);
 
         if (surf.normal.y < 0.96 && speedAlongNorm < -0.25) {
-          const cancelAmt = -speedAlongNorm * 0.85;
+          const cancelAmt = -speedAlongNorm * 0.82;
           deltaVel.addInPlace(surf.normal.scale(cancelAmt));
           const fwdDirSign = forwardSpeed >= -0.45 ? 1 : -1;
           deltaVel.addInPlace(projFwd.scale(fwdDirSign * cancelAmt * 0.70));
@@ -806,17 +838,23 @@ export function createCar(scene, physics, opts) {
 
         // Grounded 4-wheel spring-damper suspension along surface normal
         const err = wheelBottom - surf.dist;
-        const gComp = Math.max(0, 19.5 * surf.normal.y);
+        const gComp = Math.max(0, ARENA_GRAVITY * surf.normal.y);
         const absFwd = Math.abs(forwardSpeed);
-        const wallStick = (!input.jumpPressed && surf.normal.y < 0.90 && (absFwd > 4.0 || boostInput)) ? -20.0 : 0;
-        const aSusp = clamp(140 * err - 24 * speedAlongNorm + gComp + wallStick, -55, 110);
+        const wallStick = (!input.jumpPressed && surf.normal.y < 0.90 && (absFwd > 4.0 || boostInput)) ? -14.0 : 0;
+        const aSusp = clamp(175 * err - 28 * speedAlongNorm + gComp + wallStick, -42, 92);
         deltaVel.addInPlace(surf.normal.scale(aSusp * dt));
+        if (err > -0.1 && speedAlongNorm > -2.6 && speedAlongNorm < 1.15) {
+          deltaVel.addInPlace(surf.normal.scale(-speedAlongNorm * 0.72));
+        }
 
-        // Drive surface alignment & steering through Havok angular velocity
+        if (driftInput) this.slideAmt = Math.min(1, this.slideAmt + 5 * dt);
+        else this.slideAmt = Math.max(0, this.slideAmt - 2 * dt);
+
+        // Drive surface alignment & Rocket League steer-angle turning
         let desiredAngVel = Vector3.Zero();
         if (hasProjFwd) {
           const targetQuat = quatFromForwardUp(projFwd, surf.normal);
-          const alignGain = surf.normal.y < 0.95 ? 22 : 16;
+          const alignGain = surf.normal.y < 0.95 ? 22 : 18;
           const alignMax = surf.normal.y < 0.95 ? 18 : 14;
           desiredAngVel.addInPlace(computeAlignOmega(this.quat, targetQuat, alignGain, alignMax));
           if (!aggregate?.body) {
@@ -825,60 +863,65 @@ export function createCar(scene, physics, opts) {
           }
         }
 
-        if (Math.abs(steer) > 0.04) {
-          const dirSign = forwardSpeed >= -0.45 ? 1 : -1;
-          const lowSpeedBlend = Math.min(1, Math.max(0.45, absFwd / 2.8));
-          const speedFactor = Math.max(0.54, 1.0 - absFwd / 68);
-          const moving = absFwd > 0.12 || Math.abs(throttle) > 0.05 || boostInput;
-          const turnRate = moving
-            ? (driftInput ? spec.driftRate : spec.turnRate) * speedFactor * lowSpeedBlend
-            : spec.pivotRate;
-          const steerOmega = steer * dirSign * turnRate;
-          desiredAngVel.addInPlace(surf.normal.scale(steerOmega));
-          if (!aggregate?.body) {
-            const rot = Quaternion.RotationAxis(surf.normal, steerOmega * dt);
-            this.quat = rot.multiply(this.quat);
-            this.updateBasis();
+        if (Math.abs(steer) > 0.03) {
+          const canTurn = absFwd > 0.22 || Math.abs(throttle) > 0.04 || boostInput || this.slideAmt > 0.12;
+          if (canTurn) {
+            const dirSign = forwardSpeed >= -0.4 ? 1 : -1;
+            const speedUU = absFwd / RL_SCALE * 100;
+            const gripAngle = sampleCurve(STEER_CURVE, speedUU);
+            const slideAngle = sampleCurve(SLIDE_CURVE, speedUU);
+            const usedAngle = gripAngle + (slideAngle - gripAngle) * this.slideAmt;
+            const crawlSpeed = (Math.abs(throttle) > 0.04 || boostInput) ? 3.35 : 0.7;
+            const turnSpeed = Math.max(absFwd, crawlSpeed);
+            const wheelbase = 1.33 * (spec.bodyL / 3.65);
+            let steerOmega = steer * dirSign * (turnSpeed / wheelbase) * Math.tan(usedAngle);
+            const cap = this.slideAmt > 0.35 ? spec.driftRate : spec.turnRate;
+            steerOmega = clamp(steerOmega, -cap, cap);
+            desiredAngVel.addInPlace(surf.normal.scale(steerOmega));
+            if (!aggregate?.body) {
+              const rot = Quaternion.RotationAxis(surf.normal, steerOmega * dt);
+              this.quat = rot.multiply(this.quat);
+              this.updateBasis();
+            }
           }
         }
 
-        const angBlend = Math.min(1, dt * (this.impactSpinTimer > 0 ? 5.5 : 22));
+        const angBlend = Math.min(1, dt * (this.impactSpinTimer > 0 ? 6.5 : 28));
         nextAngVel = Vector3.Lerp(this.angVel, desiredAngVel, angBlend);
 
         const newFwd = Vector3.Dot(this.vel, this.forward);
         const newRight = Vector3.Dot(this.vel, this.right);
         const prevPlanarSpeed = Math.hypot(newFwd, newRight);
 
-        // Throttle & Reverse acceleration along carForward
-        const maxDrive = spec.maxDrive;
-        const maxReverse = spec.maxReverse;
+        // Rocket League throttle curve: engine pulls hard at low speed, then boost takes over
         let accelFwd = 0;
         if (throttle > 0.04) {
-          if (newFwd < 0) accelFwd = 58 * throttle; // hard brake
-          else if (newFwd < maxDrive) accelFwd = (spec.accel * (1 - (newFwd / maxDrive) * 0.46)) * throttle;
+          if (newFwd < -0.12) accelFwd = spec.brakeAccel * throttle;
+          else accelFwd = spec.accel * throttle * throttleTorqueFactor(newFwd);
         } else if (throttle < -0.04) {
-          if (newFwd > 0.5) accelFwd = 56 * throttle; // brake
-          else if (newFwd > -maxReverse) accelFwd = (spec.accel * 0.72) * throttle;
+          if (newFwd > 0.12) accelFwd = spec.brakeAccel * throttle;
+          else accelFwd = spec.accel * 0.72 * throttle * throttleTorqueFactor(newFwd);
+        } else if (Math.abs(newFwd) < 0.18) {
+          accelFwd = -newFwd * 6;
         } else {
-          // Mild coasting drag
-          accelFwd = -newFwd * 1.15;
+          accelFwd = -Math.sign(newFwd) * RL_CAR.coastBrake - newFwd * 0.12;
         }
 
         // Lateral tire grip (low during powerslide drift, crisp otherwise)
-        const lateralGrip = driftInput ? 2.4 : 15.5;
+        const lateralGrip = 16.8 + (3.15 - 16.8) * this.slideAmt;
         const latKill = -newRight * Math.min(1, lateralGrip * dt);
 
         deltaVel.addInPlace(this.forward.scale(accelFwd * dt));
         deltaVel.addInPlace(this.right.scale(latKill));
 
         // Redirect cornering momentum cleanly forward when not drifting
-        if (!driftInput && Math.abs(newFwd) > 1.5) {
+        if (this.slideAmt < 0.28 && Math.abs(newFwd) > 1.5) {
           const postFwd = newFwd + accelFwd * dt;
           const postRight = newRight + latKill;
           const afterPlanarSpeed = Math.hypot(postFwd, postRight);
           const lostSpeed = Math.max(0, prevPlanarSpeed - afterPlanarSpeed);
           if (lostSpeed > 0) {
-            deltaVel.addInPlace(this.forward.scale(Math.sign(newFwd) * lostSpeed * 0.75));
+            deltaVel.addInPlace(this.forward.scale(Math.sign(newFwd) * lostSpeed * 0.62));
           }
         }
       } else {
@@ -898,30 +941,25 @@ export function createCar(scene, physics, opts) {
         const dirFwd = Math.abs(input.airPitch) > 0.15 ? input.airPitch : throttle;
         const dirSide = steer;
 
-        // Variable Hold-Jump boost + directional arc steering during first 0.20s of 1st jump
-        if (this.jumpHoldTimer > 0 && input.jumpHeld) {
-          deltaVel.addInPlace(this.up.scale(14.5 * dt));
-          deltaVel.addInPlace(fXZ.scale(dirFwd * 10.5 * dt).add(rXZ.scale(dirSide * 10.5 * dt)));
+        // Rocket League jump hold: extra lift for up to 0.2s, with a 3-tick minimum
+        if (this.jumpHoldTimer > 0) {
+          const canHold = input.jumpHeld || this.jumpMinHoldTimer > 0;
+          if (canHold) {
+            deltaVel.addInPlace(this.up.scale(RL_CAR.jumpHoldAccel * dt));
+          }
           this.jumpHoldTimer = Math.max(0, this.jumpHoldTimer - dt);
-        } else if (!input.jumpHeld) {
-          this.jumpHoldTimer = 0;
+          this.jumpMinHoldTimer = Math.max(0, this.jumpMinHoldTimer - dt);
+          if (!input.jumpHeld && this.jumpMinHoldTimer <= 0) this.jumpHoldTimer = 0;
         }
 
-        // Responsive mid-air directional strafe (capped below 34 m/s per input axis so it refines jump arcs)
-        if (this.flipSpinTimer <= 0) {
-          const vSide = Vector3.Dot(this.vel, rXZ);
-          const vFwdXZ = Vector3.Dot(this.vel, fXZ);
-          if (Math.abs(dirSide) > 0.05 && dirSide * vSide < 34) {
-            deltaVel.addInPlace(rXZ.scale(dirSide * 9.5 * dt));
-          }
-          if (Math.abs(dirFwd) > 0.05 && dirFwd * vFwdXZ < 34) {
-            deltaVel.addInPlace(fXZ.scale(dirFwd * 7.2 * dt));
-          }
+        // Small Rocket League air throttle along the nose. Steering stays rotational.
+        if (this.flipSpinTimer <= 0 && Math.abs(throttle) > 0.04) {
+          deltaVel.addInPlace(this.forward.scale(throttle * RL_CAR.airThrottle * dt));
         }
 
         // Dodge Flip Spin or Havok-driven Stabilized Aerial Pitch / Yaw / Roll
         if (this.flipSpinTimer > 0) {
-          const cancelByPitch = this.dodgePitchSign !== 0 && input.airPitch * this.dodgePitchSign < -0.38;
+          const cancelByPitch = this.flipElapsed > 0.041 && this.dodgePitchSign !== 0 && input.airPitch * this.dodgePitchSign < -0.38;
           const cancelByJump = input.jumpPressed;
           if (cancelByPitch || cancelByJump) {
             this.flipSpinTimer = 0;
@@ -932,21 +970,20 @@ export function createCar(scene, physics, opts) {
         }
         if (this.flipSpinTimer > 0) {
           this.flipSpinTimer = Math.max(0, this.flipSpinTimer - dt);
-          const dur = this.flipDuration || 0.44;
+          this.flipElapsed += dt;
+          const dur = this.flipDuration || 0.62;
           const prog = clamp(1 - this.flipSpinTimer / dur, 0, 1);
-          const eased = 1 - Math.pow(1 - prog, 1.4);
+          const eased = 1 - Math.pow(1 - prog, 1.25);
+          if (this.flipElapsed >= 0.15 && this.flipElapsed <= 0.21) {
+            deltaVel.y -= this.vel.y * 0.35;
+          }
           if (this.flipSpinAngle !== 0) {
             const targetAngle = eased * this.flipSpinAngle;
-            const omegaMag = clamp((targetAngle - this.flipPrevAngle) / Math.max(dt, 0.008), -24, 24);
+            const omegaMag = clamp((targetAngle - this.flipPrevAngle) / Math.max(dt, 0.008), -18, 18);
             this.flipPrevAngle = targetAngle;
             nextAngVel = this.flipSpinAxis.scale(omegaMag);
-            if (this.flipSpinTimer < 0.07) {
-              const uprightOmega = computeAlignOmega(this.quat, this.flipEndQuat, 12, 10);
-              const uBlend = 1 - this.flipSpinTimer / 0.07;
-              nextAngVel = Vector3.Lerp(nextAngVel, uprightOmega, uBlend * 0.65);
-            }
           } else {
-            nextAngVel = computeAlignOmega(this.quat, this.flipEndQuat, 14, 12);
+            nextAngVel = computeAlignOmega(this.quat, this.flipEndQuat, 12, 10);
           }
           if (!aggregate?.body) {
             const baseQuat = Quaternion.Slerp(this.flipStartQuat, this.flipEndQuat, prog);
@@ -960,72 +997,37 @@ export function createCar(scene, physics, opts) {
             this.updateBasis();
           }
         } else {
-          // Suppress accidental nose-dive when player was holding forward throttle while jumping
-          let effectivePitch = input.airPitch;
-          if (effectivePitch > 0) {
-            if (this.jumpGrace > 0) {
-              effectivePitch = 0;
-            } else if (this.heldForwardOnTakeoff) {
-              if (this.airTime > 0.35 && surf.dist > 3.5 && (boostInput || this.forward.y > 0.15)) {
-                effectivePitch = this.forward.y > 0.05 ? effectivePitch * 0.5 : 0;
-              } else {
-                effectivePitch = 0;
-              }
-            }
-          }
-
+          const effectivePitch = this.jumpGrace > 0 ? input.airPitch * 0.35 : input.airPitch;
           const isRolling = Math.abs(input.airRoll) > 0.05 || (driftInput && Math.abs(steer) > 0.05);
-          const targetPitchVel = effectivePitch * 2.75;
           const yawInput = input.airYawOverride && Number.isFinite(input.airYaw) ? input.airYaw : steer;
-          const targetYawVel = !driftInput ? yawInput * 3.0 : 0;
-          const targetRollVel = -input.airRoll * 4.4;
+          const targetPitchVel = effectivePitch * 3.35;
+          const targetYawVel = !driftInput ? yawInput * 2.85 : 0;
+          const targetRollVel = -input.airRoll * 5.05;
 
-          const attackRate = Math.min(1, dt * 14);
-          const dampRate = Math.min(1, dt * 11);
+          const attackRate = Math.min(1, dt * 11.5);
+          const dampRate = Math.min(1, dt * 7.4);
           this.airAngVel.x += (targetPitchVel - this.airAngVel.x) * (Math.abs(targetPitchVel) > 0.05 ? attackRate : dampRate);
           this.airAngVel.y += (targetYawVel - this.airAngVel.y) * (Math.abs(targetYawVel) > 0.05 ? attackRate : dampRate);
           this.airAngVel.z += (targetRollVel - this.airAngVel.z) * (Math.abs(targetRollVel) > 0.05 ? attackRate : dampRate);
 
-          // Prevent extreme nose-down / past-vertical flipping unless explicitly rolling
-          if (!isRolling) {
-            if (this.forward.y < -0.82 && this.airAngVel.x > 0) this.airAngVel.x = 0;
-            if (this.forward.y > 0.97 && this.airAngVel.x < 0) this.airAngVel.x = 0;
-          }
-
-          const yawAxis = (!isRolling && this.up.y > 0.25) ? Vector3.Up() : this.up;
+          const yawAxis = this.up;
           const desiredAirOmega = this.right.scale(this.airAngVel.x)
             .add(yawAxis.scale(this.airAngVel.y))
             .add(this.forward.scale(this.airAngVel.z));
-
-          // Automatic turtle / low-altitude upright recovery. Player air control wins over auto-level.
-          const playerAirControl = Math.abs(effectivePitch) > 0.08 || Math.abs(input.airRoll) > 0.08
-            || Math.abs(yawInput) > 0.08 || boostInput;
-          const levelScale = this.impactSpinTimer > 0 ? 0.25 : (playerAirControl ? 0.18 : 1.0);
-          if (this.jumpGrace <= 0 && surf.dist <= wheelBottom + 0.78 && surf.normal.y > 0.55 && upDotNorm <= 0.55) {
-            const rightTarget = quatFromForwardUp(this.forwardXZ, surf.normal);
-            desiredAirOmega.addInPlace(computeAlignOmega(this.quat, rightTarget, 11.0, 9.0).scale(levelScale));
-            if (upDotNorm < 0.25 && this.vel.y < 1.5) {
-              deltaVel.y += Math.max(0, 3.8 - this.vel.y);
-            }
-          } else if (!isRolling && !playerAirControl) {
-            if (surf.dist < 4.2 && this.vel.y < 1.5 && Math.abs(effectivePitch) < 0.1) {
-              const levelQuat = quatFromForwardUp(this.forwardXZ, Vector3.Up());
-              const rate = surf.dist < 2.2 ? 10.0 : 6.0;
-              desiredAirOmega.addInPlace(computeAlignOmega(this.quat, levelQuat, rate, 8.0).scale(levelScale));
-            } else if (this.airTime > 0.12) {
-              const lvlFwd = this.forward.clone();
-              if (Math.abs(lvlFwd.y) > 0.94) {
-                lvlFwd.x = this.forwardXZ.x * 0.34;
-                lvlFwd.z = this.forwardXZ.z * 0.34;
-                lvlFwd.y = Math.sign(lvlFwd.y) * 0.94;
-                lvlFwd.normalize();
-              }
-              const rollLevelQuat = quatFromForwardUp(lvlFwd, Vector3.Up());
-              desiredAirOmega.addInPlace(computeAlignOmega(this.quat, rollLevelQuat, 4.2, 5.2).scale(levelScale));
-            }
+          const airMag = desiredAirOmega.length();
+          if (airMag > RL_CAR.maxAngSpeed) {
+            desiredAirOmega.scaleInPlace(RL_CAR.maxAngSpeed / airMag);
           }
 
-          const airBlend = Math.min(1, dt * (this.impactSpinTimer > 0 ? 4.5 : 14));
+          // Turtle recovery only when the car is on its roof near the floor.
+          const playerAirControl = Math.abs(effectivePitch) > 0.08 || Math.abs(input.airRoll) > 0.08
+            || Math.abs(yawInput) > 0.08;
+          if (!playerAirControl && this.jumpGrace <= 0 && surf.dist <= wheelBottom + 0.55 && surf.normal.y > 0.55 && upDotNorm < 0.15) {
+            const rightTarget = quatFromForwardUp(this.forwardXZ, surf.normal);
+            desiredAirOmega.addInPlace(computeAlignOmega(this.quat, rightTarget, 8.0, 6.5));
+          }
+
+          const airBlend = Math.min(1, dt * (this.impactSpinTimer > 0 ? 4.5 : 16));
           nextAngVel = Vector3.Lerp(this.angVel, desiredAirOmega, airBlend);
 
           if (!aggregate?.body) {
@@ -1050,65 +1052,29 @@ export function createCar(scene, physics, opts) {
       // Directional Jump / Double Jump / Directional Dodge Flip / Turtle Recovery Trigger
       if (input.jumpPressed) {
         if (this.grounded) {
-          // Directional 1st Jump!
           this.grounded = false;
-          this.jumpGrace = 0.14;
-          this.jumpHoldTimer = 0.20;
+          this.jumpGrace = 0.08;
+          this.jumpHoldTimer = RL_CAR.jumpHoldTime;
+          this.jumpMinHoldTimer = RL_CAR.jumpMinHold;
           this.airTime = 0;
-          this.heldForwardOnTakeoff = input.airPitch > 0.2;
+          this.heldForwardOnTakeoff = false;
           this.airAngVel.set(0, 0, 0);
           this.hasFlip = true;
-          this.flipWindow = 1.45;
-
-          const dirFwd = Math.abs(input.airPitch) > 0.15 ? input.airPitch : throttle;
-          const dirSide = steer;
-          const tangentFwd = this.forward.subtract(surf.normal.scale(Vector3.Dot(this.forward, surf.normal)));
-          if (tangentFwd.lengthSquared() < 1e-4) tangentFwd.copyFrom(this.forwardXZ);
-          tangentFwd.normalize();
-          const tangentRight = Vector3.Cross(surf.normal, tangentFwd);
-          if (tangentRight.lengthSquared() < 1e-4) tangentRight.copyFrom(this.right);
-          tangentRight.normalize();
+          this.flipWindow = RL_CAR.flipWindow;
 
           deltaVel.addInPlace(surf.normal.scale(spec.jumpImpulse));
           if (surf.normal.y < 0.82) {
             this.dodgeSurfaceNormal.copyFrom(surf.normal);
             this.wallDodgeTimer = 0.42;
           }
-
-          const rawDir = tangentFwd.scale(dirFwd).add(tangentRight.scale(dirSide));
-          if (rawDir.length() > 1) rawDir.normalize();
-
-          if (Math.abs(dirSide) > 0.1) {
-            const vRight = Vector3.Dot(this.vel, tangentRight);
-            if (vRight * dirSide < 0) {
-              deltaVel.addInPlace(tangentRight.scale(-vRight * 0.35));
-            }
-            deltaVel.addInPlace(tangentRight.scale(dirSide * 6.4));
-          }
-          if (Math.abs(dirFwd) > 0.1) {
-            const vFwd = Vector3.Dot(this.vel, tangentFwd);
-            if (dirFwd < -0.2 && vFwd > 1.0) {
-              deltaVel.addInPlace(tangentFwd.scale(-vFwd * 0.35));
-            }
-            deltaVel.addInPlace(tangentFwd.scale(dirFwd * 4.8));
-          }
-
-          if (rawDir.lengthSquared() > 0.01) {
-            this.lastJumpDir.copyFrom(rawDir).normalize();
-          } else {
-            this.lastJumpDir.set(0, 0, 0);
-          }
-          this.jumpDirTimer = 0.38;
-
-          // Subtle directional lean kick into the hop
-          const leanOmega = tangentFwd.scale(-dirSide * 1.35).add(tangentRight.scale(dirFwd * 0.9));
-          nextAngVel.addInPlace(leanOmega);
+          this.lastJumpDir.set(0, 0, 0);
+          this.jumpDirTimer = 0;
 
           if (onJump) onJump(this, false);
         } else if (surf.dist <= wheelBottom + 0.85 && surf.normal.y > 0.5 && upDotNorm < 0.45) {
           // Turtle-recovery hop if tilted/upside-down near the pitch
-          deltaVel.y += Math.max(0, 7.2 - this.vel.y);
-          this.jumpGrace = 0.14;
+          deltaVel.y += Math.max(0, 5.4 - this.vel.y);
+          this.jumpGrace = 0.12;
           this.flipStartQuat.copyFrom(this.quat);
           this.flipEndQuat.copyFrom(quatFromForwardUp(this.forwardXZ, surf.normal));
           this.flipSpinAxis.copyFrom(this.forwardXZ);
@@ -1118,24 +1084,23 @@ export function createCar(scene, physics, opts) {
           this.flipElapsed = 0;
           this.flipPrevAngle = 0;
           this.airAngVel.set(0, 0, 0);
-          nextAngVel = computeAlignOmega(this.quat, this.flipEndQuat, 14, 12);
+          nextAngVel = computeAlignOmega(this.quat, this.flipEndQuat, 12, 10);
           if (onJump) onJump(this, false);
         } else if (this.hasFlip && this.flipWindow > 0) {
           this.hasFlip = false;
           this.flipWindow = 0;
           this.jumpHoldTimer = 0;
+          this.jumpMinHoldTimer = 0;
 
           const pIn = input.airPitch;
           const sIn = steer;
           const mag = Math.hypot(pIn, sIn);
 
           if (mag < 0.22) {
-            // Double Jump (blended upward relative to car roof + world up)
-            const jumpUp = Vector3.Lerp(this.up, Vector3.Up(), 0.35).normalize();
-            deltaVel.addInPlace(jumpUp.scale(9.6));
+            const jumpUp = Vector3.Lerp(this.up, Vector3.Up(), 0.45).normalize();
+            deltaVel.addInPlace(jumpUp.scale(spec.jumpImpulse * 1.02));
             if (onJump) onJump(this, true);
           } else {
-            // Directional Dodge Flip with crisp velocity redirection!
             const surfN = this.wallDodgeTimer > 0 ? this.dodgeSurfaceNormal : Vector3.Up();
             let fTan = this.forward.subtract(surfN.scale(Vector3.Dot(this.forward, surfN)));
             if (fTan.lengthSquared() < 1e-4) fTan = this.forwardXZ.clone();
@@ -1150,34 +1115,36 @@ export function createCar(scene, physics, opts) {
 
             const velTan = this.vel.subtract(surfN.scale(Vector3.Dot(this.vel, surfN)));
             const vAlong = Vector3.Dot(velTan, dodgeDir);
-            const vPerp = velTan.subtract(dodgeDir.scale(vAlong));
+            const spdRatio = clamp(this.speed / RL_CAR.maxSpeed, 0, 1);
+            const backDodge = pIn < -0.18 && Math.abs(pIn) >= Math.abs(sIn);
+            const sideDodge = Math.abs(sIn) > Math.abs(pIn) + 0.08;
+            let impulse = RL_CAR.dodgeImpulse;
+            if (backDodge) impulse *= 1 + 1.5 * spdRatio;
+            else if (sideDodge) impulse *= 1 + 0.9 * spdRatio;
+            if (vAlong > 0) impulse *= clamp(1 - (vAlong / RL_CAR.maxSpeed) * 0.72, 0.28, 1);
             if (vAlong < 0) {
-              deltaVel.addInPlace(dodgeDir.scale(-vAlong * 0.75));
+              deltaVel.addInPlace(dodgeDir.scale(-vAlong * 0.55));
             }
-            deltaVel.addInPlace(vPerp.scale(-0.45));
-
-            // Floor dodges stay level; wall dodges keep the surface plane
-            if (surfN.y > 0.55 && this.vel.y < 2.2) {
-              deltaVel.y += (2.2 - this.vel.y) * 0.85;
+            if (surfN.y > 0.55) {
+              deltaVel.y -= this.vel.y * 0.28;
             }
-            deltaVel.addInPlace(dodgeDir.scale(14.2));
+            deltaVel.addInPlace(dodgeDir.scale(impulse));
 
             this.dodgeDir.copyFrom(dodgeDir);
             this.dodgePowerTimer = 0.50;
 
-            // Spin 360° around world-horizontal flip axis via Havok angular velocity
             const worldSpinAxis = rTan.scale(pIn).add(fTan.scale(-sIn));
             if (worldSpinAxis.lengthSquared() > 1e-4) worldSpinAxis.normalize();
             this.flipSpinAxis.copyFrom(worldSpinAxis);
             this.flipSpinAngle = Math.PI * 2;
-            this.flipDuration = 0.44;
-            this.flipSpinTimer = 0.44;
+            this.flipDuration = 0.62;
+            this.flipSpinTimer = 0.62;
             this.flipElapsed = 0;
             this.flipPrevAngle = 0;
             this.flipStartQuat.copyFrom(this.quat);
             this.flipEndQuat.copyFrom(quatFromForwardUp(fTan, surfN.y > 0.55 ? Vector3.Up() : surfN));
             this.airAngVel.set(0, 0, 0);
-            nextAngVel = this.flipSpinAxis.scale(Math.min(24, (Math.PI * 2 / 0.44) * 1.4));
+            nextAngVel = this.flipSpinAxis.scale(Math.min(16, (Math.PI * 2 / 0.62) * 1.25));
 
             if (onFlip) onFlip(this, dodgeDir);
           }
@@ -1192,8 +1159,7 @@ export function createCar(scene, physics, opts) {
         } else {
           this.boost = 100;
         }
-        const boostAccel = spec.boostAccel * (this.speed > 40 ? 0.72 : this.speed > 32 ? 0.86 : 1);
-        deltaVel.addInPlace(this.forward.scale(boostAccel * dt));
+        deltaVel.addInPlace(this.forward.scale(spec.boostAccel * dt));
         if (onBoostTick) onBoostTick(this, dt);
       } else {
         this.boosting = false;
@@ -1208,8 +1174,8 @@ export function createCar(scene, physics, opts) {
         this.pos.addInPlace(this.vel.scale(dt));
       }
 
-      // Cap total max speed at Rocket League's ~46.5 m/s supersonic limit
-      const maxSpeed = 46.5;
+      // Rocket League max speed, scaled to this stadium
+      const maxSpeed = RL_CAR.maxSpeed;
       const curSp = this.vel.length();
       if (curSp > maxSpeed) {
         this.vel.scaleInPlace(maxSpeed / curSp);
@@ -1225,11 +1191,19 @@ export function createCar(scene, physics, opts) {
         this.speed = this.vel.length();
       }
 
-      // Supersonic threshold with hysteresis
-      if (!this.isSupersonic && this.speed >= 43.0) {
+      // Supersonic: start at 2200 uu/s, hold for up to 1s while above 2100
+      if (!this.isSupersonic && this.speed >= RL_CAR.superStart) {
         this.isSupersonic = true;
-      } else if (this.isSupersonic && (this.speed < 40.5 || (!boostInput && throttle <= 0.1))) {
-        this.isSupersonic = false;
+        this.superHold = 1;
+      } else if (this.isSupersonic) {
+        if (this.speed >= RL_CAR.superMaintain) {
+          this.superHold = 1;
+        } else {
+          this.superHold = Math.max(0, this.superHold - dt);
+          if (this.superHold <= 0 || this.speed < RL_CAR.superMaintain - 2.2) {
+            this.isSupersonic = false;
+          }
+        }
       }
 
       // Safety keep inside stadium bounds

@@ -180,16 +180,15 @@ export class RaceAIController {
       this._stuckTimer = 0;
     }
 
-    // 1. Pure-pursuit lookahead (12-38 m scaled by speed)
-    const proj = track.projectPoint(pos, this._lastSampleIdx);
-    this._lastSampleIdx = proj.sampleIndex;
-
     const rawLookahead = 12 + speedMps * 0.65;
     const lookaheadDist = clamp(rawLookahead * this.profile.lookaheadScale, 12, 38);
     this.lastLookaheadDist = lookaheadDist;
 
-    const targetS = proj.s + dir * lookaheadDist;
-    const targetSample = track.sampleAtS(targetS);
+    // 1. Pure-pursuit lookahead (12-38 m scaled by speed). Shortcuts are part of the racing line.
+    const path = this._resolveRacePath(track, pos, dir, lookaheadDist);
+    const proj = path.proj;
+    this._lastSampleIdx = proj.sampleIndex ?? this._lastSampleIdx;
+    const targetSample = path.targetSample;
     const roadRight = {
       x: targetSample.binormal.x * dir,
       y: targetSample.binormal.y * dir,
@@ -206,7 +205,7 @@ export class RaceAIController {
     let maxCurvature = Math.abs(targetSample.curvature || 0);
     let signedCurvature = (targetSample.curvature || 0) * dir;
     for (let i = 0; i < probeOffsets.length; i++) {
-      const probe = track.sampleAtS(proj.s + dir * probeOffsets[i]);
+      const probe = path.sampleAhead(dir * probeOffsets[i]);
       const absC = Math.abs(probe.curvature || 0);
       if (absC > maxCurvature) {
         maxCurvature = absC;
@@ -421,6 +420,98 @@ export class RaceAIController {
     }
 
     return out;
+  }
+
+  _branchArc(fromT, toT, dir, length) {
+    const fromS = (fromT || 0) * length;
+    const toS = (toT || 0) * length;
+    let span = (toS - fromS) * (dir < 0 ? -1 : 1);
+    if (span < 0) span += length;
+    return span;
+  }
+
+  _resolveRacePath(track, pos, dir, lookaheadDist) {
+    const totalLen = track.totalLength || 2400;
+    const mainProj = track.projectPoint(pos, this._lastSampleIdx);
+    const branches = typeof track.getAllBranches === 'function' ? track.getAllBranches() : [];
+
+    const followBranch = (branch, bp) => {
+      const branchDir = dir < 0 ? -1 : 1;
+      const sampleAhead = (delta) => {
+        const nextS = bp.s + delta;
+        if (branchDir > 0 && nextS > branch.totalLength) {
+          const exitS = (branch.exitT || 0) * totalLen;
+          return track.sampleAtS(exitS + (nextS - branch.totalLength));
+        }
+        if (branchDir < 0 && nextS < 0) {
+          const entryS = (branch.entryT || 0) * totalLen;
+          return track.sampleAtS(entryS + nextS);
+        }
+        const sample = track.sampleBranchAtS?.(branch.id, clamp(nextS, 0, branch.totalLength))
+          || track.sampleBranchAt(branch.id, branch.totalLength > 0 ? clamp(nextS, 0, branch.totalLength) / branch.totalLength : 0);
+        if (sample && sample.curvature == null) sample.curvature = 0;
+        return sample;
+      };
+      return {
+        proj: { ...bp, sampleIndex: bp.sampleIndex ?? mainProj.sampleIndex },
+        targetSample: sampleAhead(branchDir * lookaheadDist),
+        sampleAhead,
+        onBranch: true,
+      };
+    };
+
+    if (this._shortcutId) {
+      const held = track.getBranch?.(this._shortcutId);
+      const bp = held ? track.projectToBranch(held.id, pos) : null;
+      const near = bp && Math.abs(bp.lateralOffset) <= (bp.halfWidth || 6) + 5.5
+        && bp.s >= -1 && bp.s <= (held.totalLength || 0) + 1;
+      if (near) return followBranch(held, bp);
+      this._shortcutId = null;
+    }
+
+    const joined = typeof track.projectWithBranches === 'function' ? track.projectWithBranches(pos, this._lastSampleIdx) : null;
+    if (joined && joined.source && joined.source !== 'main') {
+      const branch = track.getBranch?.(joined.source);
+      if (branch) {
+        this._shortcutId = branch.id;
+        return followBranch(branch, joined);
+      }
+    }
+
+    for (let i = 0; i < branches.length; i++) {
+      const branch = branches[i];
+      const mouthT = dir < 0 ? branch.exitT : branch.entryT;
+      const mouthS = (mouthT || 0) * totalLen;
+      let ahead = (mouthS - mainProj.s) * (dir < 0 ? -1 : 1);
+      if (ahead < -totalLen * 0.5) ahead += totalLen;
+      if (ahead > totalLen * 0.5) ahead -= totalLen;
+      if (ahead < -6 || ahead > 48) continue;
+      const parentSpan = this._branchArc(branch.entryT, branch.exitT, dir, totalLen);
+      if (parentSpan - (branch.totalLength || 0) < 16) continue;
+      const mouth = track.sampleAtS(mouthS);
+      const mouthDist = Math.hypot(pos.x - mouth.pos.x, pos.z - mouth.pos.z);
+      if (mouthDist > 42) continue;
+      this._shortcutId = branch.id;
+      const bp = track.projectToBranch(branch.id, pos) || {
+        s: dir < 0 ? branch.totalLength : 0,
+        pos: mouth.pos,
+        tangent: mouth.tangent,
+        normal: mouth.normal,
+        binormal: mouth.binormal,
+        halfWidth: mouth.halfWidth,
+        lateralOffset: 0,
+        sampleIndex: mouth.sampleIndex,
+      };
+      return followBranch(branch, bp);
+    }
+
+    const sampleAhead = (delta) => track.sampleAtS(mainProj.s + delta);
+    return {
+      proj: mainProj,
+      targetSample: sampleAhead(dir * lookaheadDist),
+      sampleAhead,
+      onBranch: false,
+    };
   }
 
   update(dt, vehicle, context = {}) {

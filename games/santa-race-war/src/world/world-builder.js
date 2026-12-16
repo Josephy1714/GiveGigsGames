@@ -439,6 +439,7 @@ export function buildWorld(scene, options = {}) {
 
   const trackSpline = new TrackSpline(trackDef);
   const mats = getWorldMaterials(scene);
+  trackSpline.clampBranchHeightsToTerrain(createTerrainHeightSampler(trackSpline, { carveConnectors: openWorld }));
   const heightAt = createTerrainHeightSampler(trackSpline, { carveConnectors: openWorld });
   trackSpline.heightAt = heightAt;
 

@@ -89,6 +89,10 @@ body{display:flex!important;align-items:center!important;justify-content:center!
                             <span>⚡ TURBO</span>
                             <div class="buff-bar"><i id="buff-turbo-fill"></i></div>
                         </div>
+                        <div class="buff-pill nitro" id="buff-nitro">
+                            <span>🔥 NITRO · SHIFT</span>
+                            <div class="buff-bar"><i id="buff-nitro-fill"></i></div>
+                        </div>
                         <div class="buff-pill slow hidden" id="buff-slow">
                             <span>🐢 CHILL</span>
                             <div class="buff-bar"><i id="buff-slow-fill"></i></div>
@@ -150,12 +154,19 @@ body{display:flex!important;align-items:center!important;justify-content:center!
                         </button>
                     </div>
 
-                    <div class="miami-controls-bar">
+                    <div class="miami-controls-bar controls-keys">
                         <span><strong>← → / A D</strong> Steer</span>
                         <span><strong>↑ ↓ / W S</strong> Gas / Brake</span>
+                        <span><strong>Shift / N</strong> Nitro</span>
                         <span><strong>C</strong> Cam</span>
                         <span><strong>M</strong> Audio</span>
                         <span><strong>P</strong> Pause</span>
+                    </div>
+                    <div class="miami-controls-bar controls-touch">
+                        <span><strong>Swipe / tap</strong> Steer</span>
+                        <span><strong>GAS / BRAKE</strong> Pedals</span>
+                        <span><strong>NITRO</strong> Spend streak</span>
+                        <span><strong>TILT</strong> Optional steer</span>
                     </div>
                 </div>
             </div>
@@ -165,7 +176,7 @@ body{display:flex!important;align-items:center!important;justify-content:center!
                 <div class="miami-card compact-card">
                     <div class="miami-eyebrow">SUNSET HOLD</div>
                     <h2 class="miami-subtitle-head">PAUSED</h2>
-                    <p class="miami-tagline">Take a breather on Ocean Drive. Your streak and speed are locked in.</p>
+                    <p class="miami-tagline" id="pause-tagline">Take a breather on Ocean Drive. Your streak and speed are locked in.</p>
                     <div class="miami-cta-row">
                         <button type="button" class="btn-miami-primary" id="TEMPLATE-4weird-resume-btn">▶ RESUME</button>
                         <button type="button" class="btn-miami-secondary" id="TEMPLATE-4weird-restart-btn">↻ RESTART</button>

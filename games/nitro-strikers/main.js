@@ -5,7 +5,7 @@ import {
   Vector3,
   Quaternion,
 } from './vendor/babylon.js';
-import { createEngineAndScene, initHavok, teleportBody, applyBodyImpulse, applyBodyAngularImpulse } from './src/physics.js';
+import { createEngineAndScene, initHavok, teleportBody, applyBodyImpulse, applyBodyAngularImpulse, SIM_DT } from './src/physics.js';
 import { createArena, ARENA } from './src/arena.js';
 import { createBall, BALL_RADIUS } from './src/ball.js';
 import { createCar } from './src/car.js';
@@ -1177,28 +1177,32 @@ function pickKickoffSlot(teamIndex, teamSize) {
 
   // Main Render + Simulation Loop
   let lastNow = performance.now();
+  let simAcc = 0;
+  const MAX_SIM_STEPS = 8;
+  const idleInput = { throttle: 0, steer: 0, airPitch: 0, airRoll: 0, airYaw: 0, jumpHeld: false, jumpPressed: false, boost: false, drift: false };
+
   engine.runRenderLoop(() => {
     const now = performance.now();
-    const dt = Math.min(0.033, Math.max(0.001, (now - lastNow) / 1000));
+    const frameDt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
     lastNow = now;
-    elapsed += dt;
+    elapsed += frameDt;
 
     // Update particle bursts
     for (let i = fxParticles.length - 1; i >= 0; i--) {
       const p = fxParticles[i];
-      p.life -= dt;
+      p.life -= frameDt;
       if (p.life <= 0) {
         p.mesh.dispose();
         fxParticles.splice(i, 1);
       } else {
-        p.vel.y -= 24 * dt;
-        p.mesh.position.addInPlace(p.vel.scale(dt));
+        p.vel.y -= 16 * frameDt;
+        p.mesh.position.addInPlace(p.vel.scale(frameDt));
         const sc = Math.max(0.1, p.life);
         p.mesh.scaling.set(sc, sc, sc);
       }
     }
 
-    const inp = inputMgr.sample();
+    const inp = inputMgr.sample(frameDt);
     if (inp.mutePressed) {
       audio.unlock();
       const m = audio.setMuted(!audio.isMuted());
@@ -1206,6 +1210,7 @@ function pickKickoffSlot(teamIndex, teamSize) {
     }
 
     if (phase === 'lobby') {
+      simAcc = 0;
       lobbyShowcaseCar.root.rotationQuaternion = Quaternion.RotationYawPitchRoll(0.35 + elapsed * 0.45, 0, 0);
       arenaCam.updateOrbitLobby(elapsed);
       scene.render();
@@ -1213,6 +1218,7 @@ function pickKickoffSlot(teamIndex, teamSize) {
     }
 
     if (phase === 'postmatch') {
+      simAcc = 0;
       arenaCam.updateOrbitLobby(elapsed);
       scene.render();
       return;
@@ -1224,6 +1230,7 @@ function pickKickoffSlot(teamIndex, teamSize) {
     }
 
     if (phase === 'paused') {
+      simAcc = 0;
       scene.render();
       return;
     }
@@ -1238,10 +1245,8 @@ function pickKickoffSlot(teamIndex, teamSize) {
       setupKickoffPositions();
     }
 
-    arena.updatePads(dt, elapsed);
-
     if (phase === 'countdown') {
-      countdownTimer -= dt;
+      countdownTimer -= frameDt;
       const ceilSec = Math.max(1, Math.ceil(countdownTimer));
       if (ceilSec !== lastBeepSecond && countdownTimer > 0) {
         lastBeepSecond = ceilSec;
@@ -1252,24 +1257,34 @@ function pickKickoffSlot(teamIndex, teamSize) {
       if (countdownTimer <= 0) {
         phase = 'playing';
         scene.physicsEnabled = true;
+        simAcc = 0;
         audio.playCountdown(true);
         showCallout('GO!', '', '#00e5ff');
         setTimeout(() => {
           if (phase === 'playing') elCenterCallout.hidden = true;
         }, 650);
       }
-      if (playerCar) arenaCam.update(dt, playerCar, ball.pos);
+      if (playerCar) arenaCam.update(frameDt, playerCar, ball.pos);
       scene.render();
       return;
     }
 
     if (phase === 'goal_replay') {
-      replayTimer -= dt;
-      for (const car of cars) {
-        car.update(dt, { throttle: 0, steer: 0, airPitch: 0, airRoll: 0, jumpHeld: false, jumpPressed: false, boost: false, drift: false }, { t: elapsed });
+      simAcc += frameDt;
+      let replaySteps = 0;
+      while (simAcc >= SIM_DT && replaySteps < MAX_SIM_STEPS && phase === 'goal_replay') {
+        replayTimer -= SIM_DT;
+        arena.updatePads(SIM_DT, elapsed);
+        for (const car of cars) {
+          car.update(SIM_DT, idleInput, { t: elapsed });
+        }
+        scene.stepPhysics(SIM_DT);
+        simAcc -= SIM_DT;
+        replaySteps += 1;
       }
-      if (playerCar) arenaCam.update(dt, playerCar, ball.pos);
-      if (replayTimer <= 0) {
+      if (replaySteps === MAX_SIM_STEPS) simAcc = 0;
+      if (playerCar) arenaCam.update(frameDt, playerCar, ball.pos);
+      if (replayTimer <= 0 && phase === 'goal_replay') {
         if (overtime && score[0] !== score[1]) {
           finishMatch();
           scene.render();
@@ -1277,6 +1292,7 @@ function pickKickoffSlot(teamIndex, teamSize) {
         }
         elCenterCallout.hidden = true;
         setupKickoffPositions();
+        simAcc = 0;
         if (settings.mode === 'freeplay') {
           scene.physicsEnabled = true;
           phase = 'playing';
@@ -1291,6 +1307,18 @@ function pickKickoffSlot(teamIndex, teamSize) {
       scene.render();
       return;
     }
+
+    simAcc += frameDt;
+    let simSteps = 0;
+    let firstSimStep = true;
+    while (simAcc >= SIM_DT && simSteps < MAX_SIM_STEPS && phase === 'playing') {
+      const dt = SIM_DT;
+      const stepInp = {
+        ...inp,
+        jumpPressed: firstSimStep && inp.jumpPressed,
+        itemPressed: firstSimStep && inp.itemPressed,
+      };
+      arena.updatePads(dt, elapsed);
 
     // Active Playing Loop
     ball.syncFromPhysics(dt);
@@ -1329,7 +1357,7 @@ function pickKickoffSlot(teamIndex, teamSize) {
       if (!car.alive) continue;
       let carInput;
       if (car.isPlayer) {
-        carInput = inp;
+        carInput = stepInp;
       } else {
         const role = (car.team === 0 ? roles0.get(car.id) : roles1.get(car.id)) || 'striker';
         carInput = botAI.decideBotInput(dt, car, role, ball, cars, arena, settings.difficulty, settings.mode);
@@ -1357,12 +1385,6 @@ function pickKickoffSlot(teamIndex, teamSize) {
     resolveCarBallCollisions();
     resolveCarCarCollisions();
     updateBoostPadsForCars();
-
-    if (playerCar) {
-      audio.updateContinuous(Math.min(1, playerCar.speed / 44), playerCar.boosting, playerCar.alive);
-      arenaCam.update(dt, playerCar, ball.pos);
-    }
-    updatePlayerHudUI();
 
     // Goal detection: whole ball across the line and inside the frame
     const ballInFrame = Math.abs(ball.pos.x) <= ARENA.GOAL_HALF_W - 0.08
@@ -1424,6 +1446,21 @@ function pickKickoffSlot(teamIndex, teamSize) {
         matchTimer += dt;
       }
     }
+
+      scene.stepPhysics(dt);
+      simAcc -= SIM_DT;
+      simSteps += 1;
+      firstSimStep = false;
+    }
+    if (simSteps === MAX_SIM_STEPS) simAcc = 0;
+
+    if (playerCar && phase === 'playing') {
+      audio.updateContinuous(Math.min(1, playerCar.speed / 36), playerCar.boosting, playerCar.alive);
+      arenaCam.update(frameDt, playerCar, ball.pos);
+    } else if (playerCar) {
+      arenaCam.update(frameDt, playerCar, ball.pos);
+    }
+    updatePlayerHudUI();
 
     scene.render();
   });

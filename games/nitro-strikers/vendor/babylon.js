@@ -77,13 +77,19 @@ Scene.prototype.enablePhysics = function (gravity, plugin) {
   }
   this._physicsEngine = new PhysicsEngineV2(gravity, plugin);
   this.physicsEnabled = true;
+  this.manualPhysics = false;
   this._physicsStepObserver = this.onBeforeAnimationsObservable.add(() => {
-    if (!this._physicsEngine || this.physicsEnabled === false) return;
+    if (!this._physicsEngine || this.physicsEnabled === false || this.manualPhysics) return;
     const rawMs = this.getEngine?.()?.getDeltaTime?.() || 16.67;
     const dt = Math.min(1 / 30, Math.max(0.001, rawMs / 1000));
     this._physicsEngine._step(dt);
   });
   return true;
+};
+
+Scene.prototype.stepPhysics = function (dt) {
+  if (!this._physicsEngine || this.physicsEnabled === false) return;
+  this._physicsEngine._step(Math.max(0.001, dt));
 };
 
 Scene.prototype.disablePhysicsEngine = function () {

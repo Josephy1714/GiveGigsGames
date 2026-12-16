@@ -40,6 +40,12 @@ export function createInputManager(canvas) {
   function clearAllInputs() {
     keys.clear();
     mouseBtns.clear();
+    smoothThrottle = 0;
+    smoothSteer = 0;
+    smoothPitch = 0;
+    smoothYaw = 0;
+    smoothRoll = 0;
+    keyboardLatched = false;
     stickPointerId = null;
     touchSteer = 0;
     touchThrottle = 0;
@@ -224,11 +230,23 @@ export function createInputManager(canvas) {
     }
   }
 
+  let smoothThrottle = 0;
+  let smoothSteer = 0;
+  let smoothPitch = 0;
+  let smoothYaw = 0;
+  let smoothRoll = 0;
+  let keyboardLatched = false;
+
+  function follow(current, target, dt, rate) {
+    const a = 1 - Math.exp(-rate * Math.max(0.001, dt));
+    return current + (target - current) * a;
+  }
+
   return {
     showTouchControlsIfNeeded,
     clearAllInputs,
     isTouchActive: () => touchEnabled,
-    sample() {
+    sample(dt = 1 / 60) {
       const gp = pollGamepad();
       const kbThrottle = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
       const kbSteer = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -280,13 +298,35 @@ export function createInputManager(canvas) {
         airRoll = steer;
       }
 
+      const kbHeld = kbThrottle !== 0 || kbSteer !== 0 || kbRoll !== 0;
+      const analogTouch = Math.abs(touchThrottle) > 0.02 || Math.abs(touchSteer) > 0.02 || Math.abs(touchAirPitch) > 0.02;
+      if (kbHeld) keyboardLatched = true;
+      if (keyboardLatched && !kbHeld && !gp && !analogTouch) keyboardLatched = false;
+
+      if (keyboardLatched && !gp) {
+        // Keyboard in Rocket League is instant. Car inertia, not input lag, makes driving feel smooth.
+        smoothThrottle = Math.max(-1, Math.min(1, throttle));
+        smoothSteer = Math.max(-1, Math.min(1, steer));
+        smoothPitch = Math.max(-1, Math.min(1, airPitch));
+        smoothYaw = Math.max(-1, Math.min(1, airYaw));
+        smoothRoll = Math.max(-1, Math.min(1, airRoll));
+      } else {
+        const attack = 28;
+        const release = 34;
+        smoothThrottle = follow(smoothThrottle, Math.max(-1, Math.min(1, throttle)), dt, Math.abs(throttle) < Math.abs(smoothThrottle) ? release : attack);
+        smoothSteer = follow(smoothSteer, Math.max(-1, Math.min(1, steer)), dt, Math.abs(steer) < Math.abs(smoothSteer) ? release : attack);
+        smoothPitch = follow(smoothPitch, Math.max(-1, Math.min(1, airPitch)), dt, Math.abs(airPitch) < Math.abs(smoothPitch) ? release : attack);
+        smoothYaw = follow(smoothYaw, Math.max(-1, Math.min(1, airYaw)), dt, Math.abs(airYaw) < Math.abs(smoothYaw) ? release : attack);
+        smoothRoll = follow(smoothRoll, Math.max(-1, Math.min(1, airRoll)), dt, Math.abs(airRoll) < Math.abs(smoothRoll) ? release : attack);
+      }
+
       return {
-        throttle: Math.max(-1, Math.min(1, throttle)),
-        steer: Math.max(-1, Math.min(1, steer)),
-        airPitch: Math.max(-1, Math.min(1, airPitch)),
-        airYaw: Math.max(-1, Math.min(1, airYaw)),
+        throttle: smoothThrottle,
+        steer: smoothSteer,
+        airPitch: smoothPitch,
+        airYaw: smoothYaw,
         airYawOverride,
-        airRoll: Math.max(-1, Math.min(1, airRoll)),
+        airRoll: smoothRoll,
         jumpHeld: jumpDown,
         jumpPressed,
         boost: boostDown,

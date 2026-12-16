@@ -14,6 +14,29 @@ import {
   PhysicsMotionType,
 } from '../vendor/babylon.js';
 
+// Field length vs Soccar (160 / 102.4). Keeps RL speed, jump, and gravity ratios on this stadium.
+export const RL_SCALE = 1.5625;
+export const ARENA_GRAVITY = 6.5 * RL_SCALE;
+export const SIM_HZ = 120;
+export const SIM_DT = 1 / SIM_HZ;
+export const RL_CAR = {
+  maxSpeed: 23 * RL_SCALE,
+  superStart: 22 * RL_SCALE,
+  superMaintain: 21 * RL_SCALE,
+  throttleAccel: 16 * RL_SCALE,
+  boostAccel: (2975 / 3 / 100) * RL_SCALE,
+  brakeAccel: 17.5 * RL_SCALE,
+  coastBrake: 17.5 * RL_SCALE * 0.22,
+  jumpImpulse: (875 / 3 / 100) * RL_SCALE,
+  jumpHoldAccel: (4375 / 3 / 100) * RL_SCALE,
+  jumpHoldTime: 0.2,
+  jumpMinHold: 0.025,
+  dodgeImpulse: 5 * RL_SCALE,
+  airThrottle: (200 / 3 / 100) * RL_SCALE,
+  flipWindow: 1.25,
+  maxAngSpeed: 5.5,
+};
+
 export async function createEngineAndScene(canvas) {
   const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
   const wantWebGPU = params?.get('gfx') === 'webgpu' && typeof navigator !== 'undefined' && !!navigator.gpu;
@@ -89,8 +112,9 @@ export async function initHavok(scene) {
     });
 
     const plugin = new HavokPlugin(true, havok);
-    // Tuned arcade-realistic gravity matching Rocket League's responsive air/ground feel
-    scene.enablePhysics(new Vector3(0, -19.5, 0), plugin);
+    // Rocket League gravity is 650 uu/s^2. Scale it to this arena so jump/boost ratios stay familiar.
+    scene.enablePhysics(new Vector3(0, -ARENA_GRAVITY, 0), plugin);
+    scene.manualPhysics = true;
 
     // Raise Havok max linear & angular speed caps so supersonic pinches and gadgets never clamp early
     try {
