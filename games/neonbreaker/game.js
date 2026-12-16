@@ -125,6 +125,7 @@ let boss = null;            // boss entity or null
 let toastTimer = 0;
 let levelTransitionToken = 0;
 let paddleMotion = 0;
+let paddleHitGlow = 0;
 
 // Power-up timers (seconds remaining, 0 = inactive)
 const fx = { laser: 0, slow: 0, shield: 0, fire: 0, laserCd: 0 };
@@ -531,7 +532,7 @@ function syncPaddleMesh() {
   cannonL.position.set(-paddle.w / 2 + 6, 12, 0);
   cannonR.position.set(paddle.w / 2 - 6, 12, 0);
   const pulse = 1 + 0.06 * Math.sin(elapsed * 10);
-  paddleGlow.material.opacity = 0.65 + 0.15 * Math.sin(elapsed * 6);
+  paddleGlow.material.opacity = Math.min(1, 0.65 + 0.15 * Math.sin(elapsed * 6) + paddleHitGlow * 0.35);
   g.scale.set(pulse, 1, 1);
   shieldMesh.visible = fx.shield > 0;
   if (shieldMesh.visible) shieldMesh.material.opacity = 0.35 + 0.2 * Math.sin(elapsed * 8);
@@ -1120,6 +1121,7 @@ const keys = {};
 let pointerX = W / 2, usePointer = false;
 document.addEventListener('keydown', (e) => {
   if (e.target && e.target.matches && e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
+  if (e.code === 'Space' && e.target?.closest?.('button, a[href]')) return;
   if (e.repeat && ['Space', 'KeyP', 'Escape', 'KeyM'].includes(e.code)) return;
   keys[e.code] = true;
   if (e.code === 'Space') {
@@ -1358,6 +1360,7 @@ function victory() {
   updateHUD(true);
 }
 function resetEntities() {
+  paddleHitGlow = 0;
   balls.slice().forEach((_, i) => removeBall(0));
   clearBricks();
   clearDrops();
@@ -1570,6 +1573,7 @@ function updateMultiBallTracker(rawDt) {
 // ---------- Simulation (fixed 60Hz step) ----------
 function update() {
   const rawDt = 1 / 60;
+  paddleHitGlow = Math.max(0, paddleHitGlow - rawDt / 0.18);
   if (runInput && !demoMode && ++runFrames === 1800) trackNeon('alive_30s', { score });
   const speedMul = window.speedMultiplier && window.speedMultiplier > 0 ? window.speedMultiplier : 1;
   timeScale += ((fx.slow > 0 ? 0.55 : 1) - timeScale) * 0.12;
@@ -1645,6 +1649,7 @@ function updateBalls(dt) {
       if (combo > 0) floater(b.x, b.y + 20, 'combo reset', '#64748b');
       combo = 0;
       sfxPaddle();
+      paddleHitGlow = 1;
       burst(b.x, pTop, '#00ffff', 6, 160);
       addShake(1, 0.08);
     }
@@ -2025,6 +2030,7 @@ window.gameDebug = {
 (function installSessionLifecycle() {
   function releaseControls() {
     Object.keys(keys).forEach((k) => { keys[k] = false; });
+    usePointer = false;
   }
   function suspend() {
     releaseControls();

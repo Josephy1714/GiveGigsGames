@@ -238,7 +238,17 @@ html, body {
 .buff-pill.turbo  { border-color: rgba(255, 209, 102, 0.85); color: var(--miami-gold); }
 .buff-pill.slow   { border-color: rgba(125, 211, 252, 0.8); color: #7dd3fc; }
 .buff-pill.nitro  { border-color: rgba(255, 158, 0, 0.7); color: #ffb347; min-width: 108px; }
-.buff-pill.nitro.ready { box-shadow: 0 0 14px rgba(255, 158, 0, 0.45); }
+.buff-pill.nitro.ready {
+    box-shadow: 0 0 14px rgba(255, 158, 0, 0.45);
+    animation: nitroReadyPulse 0.6s ease-out 2;
+}
+@keyframes nitroReadyPulse {
+    0%, 100% { box-shadow: 0 0 14px rgba(255, 158, 0, 0.45); }
+    50% { box-shadow: 0 0 22px rgba(255, 158, 0, 0.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .buff-pill.nitro.ready { animation: none; }
+}
 .buff-pill.nitro.active { border-color: rgba(255, 42, 133, 0.85); color: #ff7ac6; }
 
 .buff-bar {
@@ -789,6 +799,11 @@ html, body {
     color: #ffb347;
     font-size: 12px;
     letter-spacing: 0.08em;
+}
+.neon-racer-btns button.nitro[aria-disabled="true"] { opacity: 0.55; }
+.neon-racer-btns button.nitro.ready {
+    background: rgba(255, 158, 0, 0.25);
+    box-shadow: 0 0 14px rgba(255, 158, 0, 0.55);
 }
 
 .neon-racer-btns button.brake {

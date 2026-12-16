@@ -84,6 +84,8 @@ const buffTurboEl = document.getElementById('buff-turbo');
 const buffTurboFill = document.getElementById('buff-turbo-fill');
 const buffNitroEl = document.getElementById('buff-nitro');
 const buffNitroFill = document.getElementById('buff-nitro-fill');
+const buffNitroLabel = buffNitroEl?.querySelector('span');
+let touchNitroBtn = null;
 const buffSlowEl = document.getElementById('buff-slow');
 const buffSlowFill = document.getElementById('buff-slow-fill');
 const pauseTaglineEl = document.getElementById('pause-tagline');
@@ -267,6 +269,7 @@ let turboTimer = 0;
 let turboMaxTime = 5.0;
 let nitroCharge = 0;
 let nitroTimer = 0;
+let nitroWasReady = false;
 let nitroMaxTime = 2.2;
 let slowTimer = 0;
 let slowMaxTime = 6.0;
@@ -397,6 +400,10 @@ function playSfx(kind, extra = 1) {
             playTone(base * 1.25, 0.12, 'triangle', 0.045, base * 1.85, 0.04);
             break;
         }
+        case 'nitroReady':
+            playTone(660, 0.09, 'triangle', 0.04, 880);
+            playTone(990, 0.14, 'sine', 0.035, 1320, 0.07);
+            break;
         case 'powerup':
             playTone(440, 0.09, 'triangle', 0.06, 660);
             playTone(660, 0.11, 'triangle', 0.06, 880, 0.07);
@@ -1876,10 +1883,25 @@ function updateHudDOM() {
         if (turboTimer > 0) buffTurboFill.style.width = Math.min(100, (turboTimer / turboMaxTime) * 100).toFixed(1) + '%';
     }
     if (buffNitroEl && buffNitroFill) {
+        const ready = nitroCharge >= 0.45 && nitroTimer <= 0;
+        if (gameState === 'playing' && ready && !nitroWasReady) {
+            playSfx('nitroReady');
+            showCallout('NITRO READY!', '#ffb347');
+        }
+        nitroWasReady = ready;
+        const label = nitroTimer > 0 ? '🔥 NITRO ACTIVE' : ready ? '🔥 NITRO READY' : '🔥 NITRO · SHIFT';
+        if (buffNitroLabel && buffNitroLabel.textContent !== label) buffNitroLabel.textContent = label;
+        if (touchNitroBtn) {
+            const disabled = String(!ready);
+            if (touchNitroBtn.getAttribute('aria-disabled') !== disabled) {
+                touchNitroBtn.classList.toggle('ready', ready);
+                touchNitroBtn.setAttribute('aria-disabled', disabled);
+            }
+        }
         const nitroPct = nitroTimer > 0
             ? Math.min(100, (nitroTimer / nitroMaxTime) * 100)
             : Math.min(100, nitroCharge * 100);
-        buffNitroEl.classList.toggle('ready', nitroCharge >= 0.45 && nitroTimer <= 0);
+        buffNitroEl.classList.toggle('ready', ready);
         buffNitroEl.classList.toggle('active', nitroTimer > 0);
         buffNitroFill.style.width = nitroPct.toFixed(1) + '%';
     }
@@ -2095,6 +2117,8 @@ function releaseControls() {
 
 document.addEventListener('keydown', (e) => {
     if (e.target && e.target.matches && e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
+    // Let focused buttons retain their native Space activation.
+    if (e.code === 'Space' && e.target?.closest?.('button, a[href]')) return;
     if (e.repeat && ['Space', 'KeyP', 'Escape', 'KeyM', 'KeyC'].includes(e.code)) return;
     if (canDrive() && !e.repeat) keys[e.code] = true;
 
@@ -2194,6 +2218,8 @@ canvas.addEventListener('touchcancel', (e) => {
     const brake = document.createElement('button'); brake.type = 'button'; brake.textContent = '▼'; brake.className = 'brake'; brake.setAttribute('aria-label', 'Brake');
     const gas = document.createElement('button'); gas.type = 'button'; gas.textContent = '▲ GAS'; gas.className = 'gas'; gas.setAttribute('aria-label', 'Accelerate');
     const nitroBtn = document.createElement('button'); nitroBtn.type = 'button'; nitroBtn.textContent = 'NITRO'; nitroBtn.className = 'nitro'; nitroBtn.setAttribute('aria-label', 'Spend nitro');
+    touchNitroBtn = nitroBtn;
+    nitroBtn.setAttribute('aria-disabled', 'true');
 
     const tapSteer = (btn, dir) => {
         btn.addEventListener('touchstart', (ev) => {
@@ -2225,6 +2251,8 @@ canvas.addEventListener('touchcancel', (e) => {
         trySpendNitro();
     }, { passive: false });
     nitroBtn.addEventListener('mousedown', (ev) => { ev.stopPropagation(); trySpendNitro(); });
+    // Keyboard and assistive-technology activation generates a click without a pointer.
+    nitroBtn.addEventListener('click', (ev) => { if (ev.detail === 0) trySpendNitro(); });
 
     steer.appendChild(bl);
     steer.appendChild(br);
@@ -2355,6 +2383,7 @@ function startGame() {
     turboTimer = 0;
     nitroCharge = 0;
     nitroTimer = 0;
+    nitroWasReady = false;
     slowTimer = 0;
     oilWobbleTimer = 0;
     shakeIntensity = 0;

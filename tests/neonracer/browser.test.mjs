@@ -66,6 +66,46 @@ test('Neon Racer browser regressions', async t => {
         return { page, errors };
     }
 
+    await t.test('Focused start button supports native Space activation', async () => {
+        const { page, errors } = await open({}, true);
+        await page.locator('#TEMPLATE-4weird-start-btn').focus();
+        await page.keyboard.press('Space');
+        assert.equal(await page.evaluate(() => gameState), 'playing');
+        assert.deepEqual(errors.filter(message => !message.includes('Error creating WebGL context')), []);
+        await page.close();
+    });
+
+    await t.test('Nitro readiness cues once per transition', async () => {
+        const { page, errors } = await open({}, true);
+        await page.locator('#TEMPLATE-4weird-start-btn').click();
+        const result = await page.evaluate(() => {
+            const sounds = [];
+            const original = playSfx;
+            playSfx = kind => sounds.push(kind);
+            nitroCharge = 0.44;
+            updateHudDOM();
+            nitroCharge = 0.45;
+            updateHudDOM();
+            updateHudDOM();
+            const ready = buffNitroEl.classList.contains('ready');
+            const readyLabel = buffNitroLabel.textContent;
+            const touchReady = touchNitroBtn.getAttribute('aria-disabled');
+            touchNitroBtn.click();
+            const spent = nitroTimer > 0 && nitroCharge === 0;
+            updateHudDOM();
+            const activeLabel = buffNitroLabel.textContent;
+            const touchActive = touchNitroBtn.getAttribute('aria-disabled');
+            nitroTimer = 0;
+            nitroCharge = 0.5;
+            updateHudDOM();
+            playSfx = original;
+            return { ready, spent, readyLabel, activeLabel, touchReady, touchActive, cues: sounds.filter(kind => kind === 'nitroReady').length };
+        });
+        assert.deepEqual(result, { ready: true, spent: true, readyLabel: '🔥 NITRO READY', activeLabel: '🔥 NITRO ACTIVE', touchReady: 'false', touchActive: 'true', cues: 2 });
+        assert.deepEqual(errors.filter(message => !message.includes('Error creating WebGL context')), []);
+        await page.close();
+    });
+
     await t.test('WebGL resources, shield cleanup, fair spawns and crash lifecycle', async () => {
         const { page, errors } = await open({ viewport: { width: 1100, height: 720 } });
         const result = await page.evaluate(() => {

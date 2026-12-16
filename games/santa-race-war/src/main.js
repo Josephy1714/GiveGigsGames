@@ -312,6 +312,12 @@ export class SantaRaceWarApp {
     this._lastTime = performance.now();
     this._loop = this._loop.bind(this);
     this._rafId = requestAnimationFrame(this._loop);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.inputManager?.clear?.();
+        this.pauseMatch();
+      }
+    });
 
     if (this.canvas) {
       this.canvas.addEventListener('webglcontextlost', (e) => {

@@ -1023,6 +1023,10 @@ function pickKickoffSlot(teamIndex, teamSize) {
     document.getElementById('opt-sfx').checked = settings.sfx;
   }
 
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseMatch();
+  });
+
   function resumeMatch() {
     if (phase !== 'paused') return;
     phase = phaseBeforePause;
