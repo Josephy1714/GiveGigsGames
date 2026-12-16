@@ -299,14 +299,48 @@ function appendIcicleToBuffer(buf, tipX, tipY, tipZ, baseX, baseY, baseZ, radius
   }
 }
 
-function isInBranchOpening(t, branch, side) {
+function isInBranchOpening(t, branch, side, totalLength = 1200) {
   if (!branch || branch.side !== side) return false;
   const entry = branch.entryT;
   const exit = branch.exitT;
-  const windowHalf = 0.024;
+  // Keep a real fork gap (~42m) so the inside line can leave without riding the parent lane.
+  const windowHalf = Math.min(0.046, Math.max(0.02, 42 / Math.max(200, totalLength)));
   const dEntry = Math.abs(t - entry);
   const dExit = Math.abs(t - exit);
   return Math.min(dEntry, 1 - dEntry) < windowHalf || Math.min(dExit, 1 - dExit) < windowHalf;
+}
+
+/**
+ * True when a shortcut sample is off the parent pavement.
+ * Samples that sit on the main road are omitted so the two ribbons do not stack.
+ * A tall crossing (viaduct over the lake) is kept.
+ */
+function branchSampleClearsParent(trackSpline, sample) {
+  const proj = trackSpline.projectPoint?.(sample.pos);
+  if (!proj?.pos) return true;
+  const dist = Math.hypot(sample.pos.x - proj.pos.x, sample.pos.z - proj.pos.z);
+  const dy = Math.abs((sample.pos.y || 0) - (proj.pos.y || 0));
+  if (dy > 3.2) return true;
+  // Keep the shortcut ribbon once its inner edge has left the parent lane.
+  // The fork lip (one extra sample) is what actually meets the main road.
+  return dist > (proj.halfWidth || 10) + (sample.halfWidth || 6) - 1.2;
+}
+
+/** Contiguous shortcut spans that are clear of the parent road, plus one sample of fork lip. */
+function branchClearRuns(trackSpline, samples) {
+  const clear = samples.map((s) => branchSampleClearsParent(trackSpline, s));
+  const keep = clear.map((on, i) => on || clear[i - 1] === true || clear[i + 1] === true);
+  const runs = [];
+  let start = -1;
+  for (let i = 0; i <= samples.length; i++) {
+    if (i < samples.length && keep[i]) {
+      if (start < 0) start = i;
+    } else if (start >= 0) {
+      if (i - start >= 2) runs.push([start, i - 1]);
+      start = -1;
+    }
+  }
+  return runs;
 }
 
 function isInOpenWorldPortal(sample, sideName, openWorld) {
@@ -367,29 +401,34 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
     meshes.push(mesh);
   }
 
-  // 2. Alternate shortcut / ice-shelf branch ribbons
+  // 2. Shortcut ribbons. Skip the span that still lies on the parent road so the
+  //    fork is a short lip instead of a second road stacked on the racing line.
   const branchBufs = new Map();
   for (const branch of branches) {
     const bs = branch.samples;
-    let bStart = 0;
-    while (bStart < bs.length - 1) {
-      const surf = bs[bStart].surfaceId;
-      let bEnd = bStart + 1;
-      while (bEnd < bs.length - 1 && bs[bEnd].surfaceId === surf) bEnd++;
-      let buf = branchBufs.get(surf);
-      if (!buf) {
-        buf = createBuffer();
-        branchBufs.set(surf, buf);
+    const runs = branchClearRuns(trackSpline, bs);
+    for (let r = 0; r < runs.length; r++) {
+      const [runStart, runEnd] = runs[r];
+      let bStart = runStart;
+      while (bStart < runEnd) {
+        const surf = bs[bStart].surfaceId;
+        let bEnd = bStart + 1;
+        while (bEnd < runEnd && bs[bEnd].surfaceId === surf) bEnd++;
+        let buf = branchBufs.get(surf);
+        if (!buf) {
+          buf = createBuffer();
+          branchBufs.set(surf, buf);
+        }
+        appendRibbonRange(buf, bs, bStart, bEnd, false, {
+          latLeftFn: (s) => -s.halfWidth,
+          latRightFn: (s) => s.halfWidth,
+          yOffsetLeft: 0.045,
+          yOffsetRight: 0.045,
+          uvWidth: 1,
+          vScale: 0.06,
+        });
+        bStart = bEnd;
       }
-      appendRibbonRange(buf, bs, bStart, bEnd, false, {
-        latLeftFn: (s) => -s.halfWidth,
-        latRightFn: (s) => s.halfWidth,
-        yOffsetLeft: 0.03,
-        yOffsetRight: 0.03,
-        uvWidth: 1,
-        vScale: 0.06,
-      });
-      bStart = bEnd;
     }
   }
   for (const [surfaceId, buf] of branchBufs.entries()) {
@@ -468,7 +507,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
         (s.zone === 'glacier-viaduct' && s.pos.y > 14) ||
         (s.zone === 'starlight-ramp-crest' && s.pos.y > 16) ||
         s.zone === 'aurora-cavern' ||
-        branches.some((b) => isInBranchOpening(s.t, b, sideName)) ||
+        branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength)) ||
         isInOpenWorldPortal(s, sideName, openWorld)
       );
       if (!skip && segStart < 0) {
@@ -527,7 +566,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
   const railBuf = createBuffer();
   const buildRailSide = (sideSign) => {
     const sideName = sideSign < 0 ? 'inside' : 'outside';
-    const isOpen = (s) => branches.some((b) => isInBranchOpening(s.t, b, sideName)) ||
+    const isOpen = (s) => branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength)) ||
       isInOpenWorldPortal(s, sideName, openWorld);
     const bottomAt = (s, width) => {
       const lat = sideSign * (s.halfWidth + width);
@@ -658,7 +697,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
       // Viaduct outer decorative & top/mid timber guard rails placed cleanly behind gpGuardrails (halfWidth + 1.78)
       for (const side of [-1, 1]) {
         const sideName = side < 0 ? 'inside' : 'outside';
-        if (branches.some((b) => isInBranchOpening(s.t, b, sideName) || isInBranchOpening(next.t, b, sideName))) {
+        if (branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength) || isInBranchOpening(next.t, b, sideName, trackSpline.totalLength))) {
           continue;
         }
         const ax = s.pos.x + s.binormal.x * side * (s.halfWidth + 1.78);
@@ -674,7 +713,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
     if (i % 2 === 0) {
       for (const side of [-1, 1]) {
         const sideName = side < 0 ? 'inside' : 'outside';
-        if (branches.some((b) => isInBranchOpening(s.t, b, sideName))) continue;
+        if (branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength))) continue;
         const px = s.pos.x + s.binormal.x * side * (s.halfWidth + 1.78);
         const pz = s.pos.z + s.binormal.z * side * (s.halfWidth + 1.78);
         appendBoxToBuffer(trussBuf, px, s.pos.y + 0.78, pz, 0.4, 1.65, 0.4, s.yaw);
