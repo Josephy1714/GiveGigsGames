@@ -9,7 +9,7 @@ import {
   PhysicsShapeType,
 } from '../vendor/babylon.js';
 import { Quaternion } from '../vendor/babylon.js';
-import { teleportBody } from './physics.js';
+import { teleportBody, applyBodyImpulse } from './physics.js';
 import { ARENA } from './arena.js';
 
 export const BALL_RADIUS = 2.25;
@@ -113,20 +113,32 @@ export function createBall(scene, physics) {
   if (physics?.ok) {
     aggregate = new PhysicsAggregate(mesh, PhysicsShapeType.SPHERE, {
       mass: 30,
-      restitution: 0.65,
-      friction: 0.26,
+      restitution: 0.72,
+      friction: 0.34,
     }, scene);
-    aggregate.body.setLinearDamping(0.11);
-    aggregate.body.setAngularDamping(0.24);
+    if (aggregate.shape) {
+      aggregate.shape.material = {
+        friction: 0.34,
+        staticFriction: 0.34,
+        restitution: 0.72,
+        frictionCombine: 3, // ARITHMETIC_MEAN: spins naturally on wall/floor contact
+        restitutionCombine: 2, // MAXIMUM: crisp rebounds off stadium walls, floor & goalposts
+      };
+    }
+    aggregate.body.setLinearDamping(0.09);
+    aggregate.body.setAngularDamping(0.22);
     aggregate.body.setGravityFactor(0.84);
+    aggregate.body.setCollisionCallbackEnabled(true);
   }
 
   const state = {
     mesh,
     aggregate,
     iceShell,
+    mass: 30,
     pos: new Vector3(0, BALL_RADIUS + 0.05, 0),
     vel: new Vector3(0, 0, 0),
+    angVel: new Vector3(0, 0, 0),
     speed: 0,
     lastTouchCar: null,
     lastTouchTeam: -1,
@@ -158,6 +170,7 @@ export function createBall(scene, physics) {
       }
       this.pos.copyFrom(pos);
       this.vel.set(0, 0, 0);
+      this.angVel.set(0, 0, 0);
       this.speed = 0;
       setTeamTint(-1);
       for (const t of trailNodes) t.mesh.isVisible = false;
@@ -179,6 +192,7 @@ export function createBall(scene, physics) {
         aggregate.body.setAngularVelocity(Vector3.Zero());
       }
       this.vel.set(0, 0, 0);
+      this.angVel.set(0, 0, 0);
       this.speed = 0;
     },
     unfreeze() {
@@ -215,13 +229,27 @@ export function createBall(scene, physics) {
       if (aggregate?.body) {
         this.pos.copyFrom(mesh.position);
         aggregate.body.getLinearVelocityToRef(this.vel);
-        // Clamp extreme physics velocity
+        aggregate.body.getAngularVelocityToRef(this.angVel);
+        // Clamp extreme physics linear & angular velocity
         const sp = this.vel.length();
         if (sp > 76) {
           this.vel.scaleInPlace(76 / sp);
           aggregate.body.setLinearVelocity(this.vel);
         }
+        const asp = this.angVel.length();
+        if (asp > 32) {
+          this.angVel.scaleInPlace(32 / asp);
+          aggregate.body.setAngularVelocity(this.angVel);
+        }
         this.speed = this.vel.length();
+
+        // Magnus aerodynamic curve from ball spin in flight
+        if (!this.spikedToCar && this.frozenTimer <= 0 && this.speed > 8.0 && this.angVel.lengthSquared() > 1.5) {
+          const magnus = Vector3.Cross(this.angVel, this.vel).scale(0.018);
+          const mLen = magnus.length();
+          if (mLen > 8.5) magnus.scaleInPlace(8.5 / mLen);
+          applyBodyImpulse(aggregate.body, magnus.scale(this.mass * dt), this.pos);
+        }
 
         // Safety keep-inside-stadium guard
         if (this.pos.y < BALL_RADIUS - 0.4 || this.pos.y > ARENA.H + 3 || Math.abs(this.pos.x) > ARENA.HX + 3 || Math.abs(this.pos.z) > ARENA.HZ + ARENA.GOAL_DEPTH + 3) {

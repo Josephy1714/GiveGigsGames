@@ -1,6 +1,6 @@
 import { MeshBuilder, StandardMaterial, Color3, Vector3 } from '../vendor/babylon.js';
 import { BALL_RADIUS } from './ball.js';
-import { teleportBody } from './physics.js';
+import { teleportBody, applyBodyImpulse, applyBodyAngularImpulse } from './physics.js';
 
 export const BATTLE_GADGETS = [
   { id: 'haymaker', name: 'Haymaker', icon: '🥊', hint: 'Blast the ball', range: 28 },
@@ -128,9 +128,13 @@ export function createBattleManager(scene, physics, audio, onToast) {
       ball.unfreeze();
       ball.spikedToCar = null;
       ball.recordTouch(car);
+      const punchVel = dir.scale(48);
+      const punchDelta = punchVel.subtract(ball.vel);
       if (ball.aggregate?.body) {
-        ball.aggregate.body.setLinearVelocity(dir.scale(48));
+        applyBodyImpulse(ball.aggregate.body, punchDelta.scale(ball.mass), ball.pos);
+        applyBodyAngularImpulse(ball.aggregate.body, Vector3.Cross(dir, Vector3.Up()).scale(140));
       }
+      ball.vel.copyFrom(punchVel);
       spawnGloveOrBoot('glove', car.pos.add(car.up), ball.pos, matRed);
       audio?.playGadget('haymaker');
       if (car.isPlayer && onToast) onToast('HAYMAKER!', 'gold');
@@ -177,8 +181,14 @@ export function createBattleManager(scene, physics, audio, onToast) {
       const puntVel = kickDir.scale(34).add(new Vector3(0, 22, 0));
       target.grounded = false;
       target.jumpGrace = 0.25;
+      target.impactSpinTimer = 1.2;
+      const puntDelta = puntVel.subtract(target.vel);
       if (target.aggregate?.body) {
-        target.aggregate.body.setLinearVelocity(puntVel);
+        applyBodyImpulse(target.aggregate.body, puntDelta.scale(target.mass), target.pos);
+        applyBodyAngularImpulse(
+          target.aggregate.body,
+          new Vector3((Math.random() - 0.5) * 650, 500, (Math.random() - 0.5) * 650),
+        );
       }
       target.vel.copyFrom(puntVel);
       if (ball.spikedToCar === target) ball.spikedToCar = null;
@@ -281,9 +291,12 @@ export function createBattleManager(scene, physics, audio, onToast) {
           const dir = toBall.normalize();
           ball.unfreeze();
           ball.recordTouch(car);
+          const hitVel = dir.scale(38).add(new Vector3(0, 6, 0));
+          const hitDelta = hitVel.subtract(ball.vel);
           if (ball.aggregate?.body) {
-            ball.aggregate.body.setLinearVelocity(dir.scale(38).add(new Vector3(0, 6, 0)));
+            applyBodyImpulse(ball.aggregate.body, hitDelta.scale(ball.mass), ball.pos);
           }
+          ball.vel.copyFrom(hitVel);
           activeGrapple = null;
         } else {
           const dir = toBall.scale(1 / (dist || 1));
@@ -308,9 +321,9 @@ export function createBattleManager(scene, physics, audio, onToast) {
         const dist = toCar.length();
         if (dist > 0.5 && ball.aggregate?.body) {
           const pullDir = toCar.scale(1 / dist);
-          const curVel = ball.vel.clone();
-          const newVel = curVel.scale(0.92).add(pullDir.scale(52 * dt));
-          ball.aggregate.body.setLinearVelocity(newVel);
+          const pullDelta = pullDir.scale(52 * dt).subtract(ball.vel.scale(Math.min(0.4, 4.8 * dt)));
+          applyBodyImpulse(ball.aggregate.body, pullDelta.scale(ball.mass), ball.pos);
+          ball.vel.addInPlace(pullDelta);
           ball.recordTouch(car);
         }
         spawnBeamEffect(car.pos.add(car.up.scale(0.5)), ball.pos, matRed, 0.04, 0.12);
@@ -347,8 +360,9 @@ export function createBattleManager(scene, physics, audio, onToast) {
         if (dist < 26 && dist > 1.2 && ball.aggregate?.body) {
           const pull = toCar.scale(1 / dist);
           const strength = (1 - dist / 26) * 44 + 18;
-          const v = ball.vel.add(pull.scale(strength * dt));
-          ball.aggregate.body.setLinearVelocity(v);
+          const pullDelta = pull.scale(strength * dt);
+          applyBodyImpulse(ball.aggregate.body, pullDelta.scale(ball.mass), ball.pos);
+          ball.vel.addInPlace(pullDelta);
           ball.recordTouch(car);
           spawnBeamEffect(car.pos.add(car.up), ball.pos, matGreen, 0.04, 0.1);
         }
@@ -364,7 +378,9 @@ export function createBattleManager(scene, physics, audio, onToast) {
           const radial = horiz.scale(1 / hLen);
           const tangent = new Vector3(-radial.z, 0, radial.x);
           const force = radial.scale(22 * dt).add(tangent.scale(28 * dt)).add(new Vector3(0, 32 * dt, 0));
-          ball.aggregate.body.setLinearVelocity(ball.vel.add(force));
+          applyBodyImpulse(ball.aggregate.body, force.scale(ball.mass), ball.pos);
+          applyBodyAngularImpulse(ball.aggregate.body, new Vector3(0, 45 * dt, 0));
+          ball.vel.addInPlace(force);
           ball.recordTouch(car);
         }
         for (const other of cars) {
@@ -378,8 +394,11 @@ export function createBattleManager(scene, physics, audio, onToast) {
             const tangent = new Vector3(-radial.z, 0, radial.x);
             other.grounded = false;
             other.jumpGrace = 0.15;
-            other.vel.addInPlace(radial.scale(18 * dt).add(tangent.scale(22 * dt)).add(new Vector3(0, 26 * dt, 0)));
-            other.aggregate.body.setLinearVelocity(other.vel);
+            other.impactSpinTimer = 0.5;
+            const carDelta = radial.scale(18 * dt).add(tangent.scale(22 * dt)).add(new Vector3(0, 26 * dt, 0));
+            applyBodyImpulse(other.aggregate.body, carDelta.scale(other.mass), other.pos);
+            applyBodyAngularImpulse(other.aggregate.body, new Vector3(0, 120 * dt, 0));
+            other.vel.addInPlace(carDelta);
           }
         }
       }

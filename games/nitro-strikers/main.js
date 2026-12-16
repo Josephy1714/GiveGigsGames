@@ -5,7 +5,7 @@ import {
   Vector3,
   Quaternion,
 } from './vendor/babylon.js';
-import { createEngineAndScene, initHavok, teleportBody } from './src/physics.js';
+import { createEngineAndScene, initHavok, teleportBody, applyBodyImpulse, applyBodyAngularImpulse } from './src/physics.js';
 import { createArena, ARENA } from './src/arena.js';
 import { createBall, BALL_RADIUS } from './src/ball.js';
 import { createCar } from './src/car.js';
@@ -134,6 +134,9 @@ const RESPAWN_SPOTS = [
   const botAI = createBotController();
   const audio = createAudioEngine();
 
+  const bodyToCar = new Map();
+  let lastArenaBounceAudioAt = 0;
+
   // Explosion particle pool (lightweight Babylon spheres)
   const fxParticles = [];
   const fxMatCache = new Map();
@@ -232,6 +235,7 @@ const RESPAWN_SPOTS = [
   }
 
   function disposeMatchCars() {
+    bodyToCar.clear();
     for (const c of cars) {
       if (c.aggregate) c.aggregate.dispose();
       if (c.root) c.root.dispose();
@@ -263,7 +267,7 @@ const RESPAWN_SPOTS = [
   }
 
   function startMatch() {
-    scene.physicsEnabled = true;
+    scene.physicsEnabled = false;
     audio.unlock();
     audio.setMusicEnabled(settings.music);
     audio.setSfxEnabled(settings.sfx);
@@ -291,6 +295,17 @@ const RESPAWN_SPOTS = [
           boostHex: isHuman ? profile.boostHex : (t === 0 ? '#38bdf8' : '#fb923c'),
         });
         cars.push(car);
+        if (car.aggregate?.body) {
+          bodyToCar.set(car.aggregate.body, car);
+          car.aggregate.body.getCollisionObservable().add((ev) => {
+            const otherBody = ev.collider === car.aggregate.body ? ev.collidedAgainst : ev.collider;
+            const otherCar = bodyToCar.get(otherBody);
+            if (otherCar && otherCar !== car) {
+              physics.stats.collisionEvents += 1;
+              handleCarCarContact(car, otherCar, ev.point, ev.normal);
+            }
+          });
+        }
         if (isHuman) playerCar = car;
       }
     }
@@ -320,9 +335,11 @@ const RESPAWN_SPOTS = [
     setupKickoffPositions();
 
     if (isFreeplay) {
+      scene.physicsEnabled = true;
       phase = 'playing';
       elCenterCallout.hidden = true;
     } else {
+      scene.physicsEnabled = false;
       phase = 'countdown';
       countdownTimer = 3.0;
       lastBeepSecond = 4;
@@ -415,9 +432,16 @@ const RESPAWN_SPOTS = [
       outDir.normalize();
       c.grounded = false;
       c.jumpGrace = 0.25;
-      const blastVel = outDir.scale(34).add(new Vector3(0, 14, 0));
-      c.vel.copyFrom(blastVel);
-      if (c.aggregate?.body) c.aggregate.body.setLinearVelocity(blastVel);
+      c.impactSpinTimer = 2.5;
+      const blastDelta = outDir.scale(34).add(new Vector3(0, 14, 0));
+      c.vel.addInPlace(blastDelta);
+      if (c.aggregate?.body) {
+        applyBodyImpulse(c.aggregate.body, blastDelta.scale(c.mass), c.pos);
+        applyBodyAngularImpulse(
+          c.aggregate.body,
+          new Vector3((Math.random() - 0.5) * 900, (Math.random() - 0.5) * 900, (Math.random() - 0.5) * 900),
+        );
+      }
     }
 
     ball.setVisible(false);
@@ -459,98 +483,310 @@ const RESPAWN_SPOTS = [
     replayTimer = 3.0;
   }
 
+  function computeCarBallOBBContact(car, ballPos) {
+    const yOffset = 0.10;
+    const center = car.pos.add(car.up.scale(yOffset));
+    const rel = ballPos.subtract(center);
+    const lx = Vector3.Dot(rel, car.right);
+    const ly = Vector3.Dot(rel, car.up);
+    const lz = Vector3.Dot(rel, car.forward);
+
+    const hx = car.spec.bodyW * 0.52;
+    const hy = (car.spec.bodyH + car.spec.cabinH * 0.5) * 0.55;
+    const hz = car.spec.bodyL * 0.52;
+
+    const cx = Math.max(-hx, Math.min(hx, lx));
+    const cy = Math.max(-hy, Math.min(hy, ly));
+    const cz = Math.max(-hz, Math.min(hz, lz));
+
+    const contactPt = center
+      .add(car.right.scale(cx))
+      .add(car.up.scale(cy))
+      .add(car.forward.scale(cz));
+    const outVec = ballPos.subtract(contactPt);
+    const dist = outVec.length();
+    let obbNormal;
+    if (dist > 1e-4) {
+      obbNormal = outVec.scale(1 / dist);
+    } else if (rel.lengthSquared() > 1e-4) {
+      obbNormal = rel.clone().normalize();
+    } else {
+      obbNormal = car.forward.clone();
+    }
+
+    return {
+      hit: dist <= BALL_RADIUS + 0.16,
+      contactPt,
+      obbNormal,
+      lx,
+      ly,
+      lz,
+      hx,
+      hy,
+      hz,
+    };
+  }
+
+  function handleCarBallContact(car, contactPt, contactNormal, fromHavok = false) {
+    if (!ball.visible || ball.spikedToCar || !car || !car.alive || car.ballHitCooldown > 0) return;
+
+    car.ballHitCooldown = 0.085;
+    physics.stats.carBallImpacts += 1;
+    ball.unfreeze();
+
+    // Magno-Spikes attach!
+    if (car.spikesTimer > 0) {
+      ball.spikedToCar = car;
+      ball.recordTouch(car);
+      if (car.isPlayer) addToast('BALL SPIKED!', 'gold');
+      return;
+    }
+
+    // Check Flip Reset (mid-air car wheels/underside contacts ball)
+    const toBall = ball.pos.subtract(car.pos);
+    const toBallDist = toBall.length();
+    const normDiff = toBallDist > 0.01 ? toBall.scale(1 / toBallDist) : new Vector3(0, 1, 0);
+    if (!car.grounded && car.pos.y > 2.2 && Vector3.Dot(normDiff, car.up.scale(-1)) > 0.52) {
+      car.hasFlip = true;
+      car.flipWindow = 999;
+      if (car.isPlayer) addToast('FLIP RESET! +25', 'gold');
+      car.score += 25;
+    }
+
+    const obb = computeCarBallOBBContact(car, ball.pos);
+    const usePt = contactPt ? contactPt.clone() : obb.contactPt;
+
+    let surfNormal = obb.obbNormal.clone();
+    if (contactNormal) {
+      const cn = contactNormal.clone();
+      if (Vector3.Dot(cn, toBall) < 0) cn.scaleInPlace(-1);
+      if (cn.lengthSquared() > 1e-4) {
+        cn.normalize();
+        surfNormal = surfNormal.scale(0.55).add(cn.scale(0.45)).normalize();
+      }
+    }
+
+    // Crisp directional strike vector: prioritizes dodge/jump direction, surface normal, velocity & steer aim
+    const carVelDir = car.speed > 1.5 ? car.vel.scale(1 / car.speed) : car.forward.clone();
+    const aimDir = car.forward.add(car.right.scale(car.lastSteer * 0.42)).normalize();
+
+    let strikeDir;
+    if (car.dodgePowerTimer > 0 && car.dodgeDir.lengthSquared() > 0.1) {
+      strikeDir = car.dodgeDir.scale(0.68).add(surfNormal.scale(0.24)).add(carVelDir.scale(0.08));
+    } else if (car.jumpDirTimer > 0 && car.lastJumpDir.lengthSquared() > 0.1) {
+      strikeDir = car.lastJumpDir.scale(0.42).add(surfNormal.scale(0.36)).add(carVelDir.scale(0.22));
+    } else {
+      strikeDir = surfNormal.scale(0.46).add(carVelDir.scale(0.34)).add(aimDir.scale(0.20));
+    }
+    if (strikeDir.lengthSquared() < 1e-4) strikeDir.copyFrom(surfNormal);
+    strikeDir.normalize();
+
+    const isRoofHit = obb.ly > obb.hy + BALL_RADIUS * 0.58 && Math.abs(obb.lx) < obb.hx * 0.95 && Math.abs(obb.lz) < obb.hz * 0.95;
+    if (car.grounded && !isRoofHit) {
+      const loftTarget = Math.max(0.08, Math.min(0.26, 0.10 + (car.speed / 46.5) * 0.10 + Math.max(0, ball.pos.y - BALL_RADIUS - 0.5) * 0.04));
+      strikeDir.y = Math.max(0.08, Math.min(0.26, strikeDir.y * 0.5 + loftTarget * 0.5));
+      strikeDir.normalize();
+    } else if (!isRoofHit && car.dodgePowerTimer > 0 && ball.pos.y < 4.5) {
+      strikeDir.y = Math.max(0.10, Math.min(0.32, strikeDir.y));
+      strikeDir.normalize();
+    } else if (isRoofHit) {
+      const minFlickY = car.dodgePowerTimer > 0 ? 0.55 : 0.38;
+      strikeDir.y = Math.max(minFlickY, Math.min(0.72, strikeDir.y + 0.18));
+      strikeDir.normalize();
+    }
+
+    const curBallVel = ball.vel.clone();
+    const havokCurVel = curBallVel.clone();
+    if (ball.aggregate?.body) {
+      ball.aggregate.body.getLinearVelocityToRef(havokCurVel);
+    }
+
+    const vAlong = Vector3.Dot(curBallVel, strikeDir);
+    const vTan = curBallVel.subtract(strikeDir.scale(vAlong));
+    const rebound = vAlong < 0 ? -vAlong * 0.62 : vAlong * 0.82;
+    const closingSpeed = Math.max(0, Vector3.Dot(car.vel, strikeDir) - Math.min(0, vAlong));
+    const flipBonus = car.dodgePowerTimer > 0 ? 1.38 : (car.jumpDirTimer > 0 ? 1.15 : 1.0);
+    const ramBonus = car.powerRamTimer > 0 ? 1.75 : 1.0;
+    const chassisBonus = car.chassis === 'titan' ? 1.08 : car.chassis === 'razorback' ? 1.04 : 1.0;
+    const strikeSpeed = (10.5 + closingSpeed * 0.78 + car.speed * 0.24) * flipBonus * ramBonus * chassisBonus + rebound;
+
+    const targetVel = strikeDir.scale(strikeSpeed).add(vTan.scale(0.20));
+    const tSpd = targetVel.length();
+    if (tSpd > 70) targetVel.scaleInPlace(70 / tSpd);
+
+    // Apply via Havok impulse + cut spin + Newton's 3rd law chassis recoil
+    const deltaBallVel = targetVel.subtract(havokCurVel);
+    if (ball.aggregate?.body) {
+      applyBodyImpulse(ball.aggregate.body, deltaBallVel.scale(ball.mass), usePt);
+    }
+
+    const cutSpin = Vector3.Cross(strikeDir, car.vel.subtract(curBallVel)).scale(0.45);
+    const sideSlice = Vector3.Up().scale((-obb.lx / (obb.hx || 1)) * car.speed * 0.32);
+    const flipSpin = car.dodgePowerTimer > 0 ? car.flipSpinAxis.scale(6.0) : Vector3.Zero();
+    const spinVec = cutSpin.add(sideSlice).add(flipSpin);
+    const spLen = spinVec.length();
+    if (spLen > 28) spinVec.scaleInPlace(28 / spLen);
+
+    if (ball.aggregate?.body) {
+      ball.aggregate.body.setAngularVelocity(spinVec);
+    }
+    ball.vel.copyFrom(targetVel);
+    ball.angVel.copyFrom(spinVec);
+    ball.recordTouch(car);
+
+    if (car.aggregate?.body) {
+      const recoilScale = car.chassis === 'titan' ? 0.09 : 0.14;
+      applyBodyImpulse(car.aggregate.body, strikeDir.scale(-ball.mass * Math.min(18, closingSpeed) * recoilScale), usePt);
+    }
+
+    const shotKph = Math.round(targetVel.length() * 3.6);
+    if (car.isPlayer) {
+      profile.topShotKph = Math.max(profile.topShotKph, shotKph);
+    }
+
+    audio.playBallHit(Math.min(1, targetVel.length() / 42));
+    if (car.isPlayer && settings.cameraShake && targetVel.length() > 26) {
+      arenaCam.addShake(0.24);
+    }
+
+    // Contextual Rocket League Medals
+    if (!firstTouchAwarded && settings.mode !== 'freeplay') {
+      firstTouchAwarded = true;
+      car.score += 10;
+      if (car.isPlayer) addToast('FIRST TOUCH +10', 'cobalt');
+    }
+    if (!car.grounded && ball.pos.y > 5.5) {
+      car.aerials += 1;
+      car.score += 25;
+      if (car.isPlayer) {
+        profile.aerials += 1;
+        addToast('AERIAL HIT +25', 'gold');
+      }
+    }
+
+    // Shot on goal / Save detection
+    const enemyZ = car.team === 0 ? ARENA.HZ : -ARENA.HZ;
+    const ownZ = -enemyZ;
+    if (Math.sign(targetVel.z) === Math.sign(enemyZ) && Math.abs(targetVel.z) > 14 && Math.abs(ball.pos.x + (targetVel.x / (targetVel.z || 1)) * (enemyZ - ball.pos.z)) < ARENA.GOAL_HALF_W + 2) {
+      car.shots += 1;
+      car.score += 10;
+      if (car.isPlayer) addToast('SHOT ON GOAL +10', 'cobalt');
+    } else if (Math.abs(ball.pos.z - ownZ) < 18 && Math.sign(curBallVel.z) === Math.sign(ownZ) && Math.sign(targetVel.z) !== Math.sign(ownZ)) {
+      const epic = Math.abs(ball.pos.z - ownZ) < 6.5;
+      car.saves += 1;
+      car.score += epic ? 75 : 50;
+      if (car.isPlayer) {
+        profile.saves += 1;
+        addToast(epic ? 'EPIC SAVE! +75' : 'SAVE! +50', 'gold');
+      }
+    }
+  }
+
+  function handleCarCarContact(a, b, point, normal) {
+    if (!a || !b || a === b || !a.alive || !b.alive) return;
+    const diff = b.pos.subtract(a.pos);
+    const dist = diff.length();
+    const dir = dist > 0.05 ? diff.scale(1 / dist) : (normal ? normal.clone().normalize() : new Vector3(1, 0, 0));
+
+    const aDemosB = a.team !== b.team && ((a.isSupersonic && Vector3.Dot(dir, a.forward) > 0.45) || a.powerRamTimer > 0);
+    const bDemosA = a.team !== b.team && ((b.isSupersonic && Vector3.Dot(dir.scale(-1), b.forward) > 0.45) || b.powerRamTimer > 0);
+
+    if (aDemosB && !bDemosA) {
+      spawnExplosion(b.pos, new Color3(1, 0.45, 0.1), 20);
+      b.demolish();
+      a.demos += 1;
+      a.score += 30;
+      if (a.isPlayer) {
+        profile.demos += 1;
+        addToast(`DEMOLISHED ${b.name}! +30`, 'solar');
+      }
+      if (b.isPlayer) addToast(`DEMOLISHED BY ${a.name}!`, 'solar');
+      audio.playDemoExplosion();
+      if (settings.cameraShake) arenaCam.addShake(0.6);
+      if (ball.spikedToCar === b) ball.spikedToCar = null;
+      return;
+    }
+    if (bDemosA && !aDemosB) {
+      spawnExplosion(a.pos, new Color3(1, 0.45, 0.1), 20);
+      a.demolish();
+      b.demos += 1;
+      b.score += 30;
+      if (b.isPlayer) {
+        profile.demos += 1;
+        addToast(`DEMOLISHED ${a.name}! +30`, 'solar');
+      }
+      if (a.isPlayer) addToast(`DEMOLISHED BY ${b.name}!`, 'solar');
+      audio.playDemoExplosion();
+      if (settings.cameraShake) arenaCam.addShake(0.6);
+      if (ball.spikedToCar === a) ball.spikedToCar = null;
+      return;
+    }
+
+    // Physical Havok bump + angular spin impulse (guarded by cooldown)
+    if (a.carBumpCooldown <= 0 && b.carBumpCooldown <= 0) {
+      a.carBumpCooldown = 0.16;
+      b.carBumpCooldown = 0.16;
+      physics.stats.carCarImpacts += 1;
+
+      const relVel = a.vel.subtract(b.vel);
+      const closing = Math.max(4, Vector3.Dot(relVel, dir));
+      const totalMass = a.mass + b.mass;
+      const pushMag = 9.5 + closing * 0.42;
+      const impulseB = dir.scale(pushMag * (a.mass / totalMass) * b.mass).add(new Vector3(0, 2.2 * b.mass, 0));
+      const impulseA = dir.scale(-pushMag * (b.mass / totalMass) * a.mass).add(new Vector3(0, 2.2 * a.mass, 0));
+      const hitPt = point || a.pos.add(b.pos).scale(0.5);
+
+      applyBodyImpulse(b.aggregate?.body, impulseB, hitPt);
+      applyBodyImpulse(a.aggregate?.body, impulseA, hitPt);
+      b.vel.addInPlace(impulseB.scale(1 / b.mass));
+      a.vel.addInPlace(impulseA.scale(1 / a.mass));
+
+      const spinAxis = Vector3.Cross(Vector3.Up(), dir);
+      if (spinAxis.lengthSquared() < 1e-4) spinAxis.set(0, 1, 0);
+      else spinAxis.normalize();
+      applyBodyAngularImpulse(b.aggregate?.body, spinAxis.scale(180).add(new Vector3(0, 140, 0)));
+      applyBodyAngularImpulse(a.aggregate?.body, spinAxis.scale(-180).add(new Vector3(0, -140, 0)));
+      a.impactSpinTimer = 0.28;
+      b.impactSpinTimer = 0.28;
+    }
+  }
+
+  // Subscribe to Havok native ball collision callbacks
+  if (ball.aggregate?.body) {
+    ball.aggregate.body.getCollisionObservable().add((ev) => {
+      physics.stats.collisionEvents += 1;
+      const otherBody = ev.collider === ball.aggregate.body ? ev.collidedAgainst : ev.collider;
+      const car = bodyToCar.get(otherBody);
+      if (car) {
+        const toBallDir = ball.pos.subtract(car.pos);
+        let normal = null;
+        if (ev.normal && Number.isFinite(ev.normal.x) && Number.isFinite(ev.normal.y) && Number.isFinite(ev.normal.z) && ev.normal.lengthSquared() > 1e-4) {
+          normal = ev.normal.clone().normalize();
+          if (Vector3.Dot(normal, toBallDir) < 0) normal.scaleInPlace(-1);
+        } else if (toBallDir.lengthSquared() > 1e-4) {
+          normal = toBallDir.normalize();
+        } else {
+          normal = new Vector3(0, 1, 0);
+        }
+        handleCarBallContact(car, ev.point, normal, true);
+      } else if (ev.type === 'COLLISION_STARTED' && (ev.impulse || 0) > 120) {
+        physics.stats.arenaImpacts += 1;
+        const nowMs = performance.now();
+        if (phase === 'playing' && nowMs - lastArenaBounceAudioAt > 90) {
+          lastArenaBounceAudioAt = nowMs;
+          audio.playBallHit(Math.min(0.85, (ev.impulse || 120) / 800));
+        }
+      }
+    });
+  }
+
   function resolveCarBallCollisions() {
     if (!ball.visible || ball.spikedToCar) return;
     for (const car of cars) {
       if (!car.alive || car.ballHitCooldown > 0) continue;
-      const diff = ball.pos.subtract(car.pos);
-      const dist = diff.length();
-      const touchDist = BALL_RADIUS + car.spec.hitRadius;
-      if (dist >= touchDist) continue;
-
-      car.ballHitCooldown = 0.095;
-      ball.unfreeze();
-
-      // Magno-Spikes attach!
-      if (car.spikesTimer > 0) {
-        ball.spikedToCar = car;
-        ball.recordTouch(car);
-        if (car.isPlayer) addToast('BALL SPIKED!', 'gold');
-        continue;
-      }
-
-      // Check Flip Reset (mid-air car wheels/underside contacts ball)
-      const normDiff = dist > 0.01 ? diff.scale(1 / dist) : new Vector3(0, 1, 0);
-      if (!car.grounded && car.pos.y > 2.2 && Vector3.Dot(normDiff, car.up.scale(-1)) > 0.52) {
-        car.hasFlip = true;
-        car.flipWindow = 999;
-        if (car.isPlayer) addToast('FLIP RESET! +25', 'gold');
-        car.score += 25;
-      }
-
-      // Authentic Rocket League power-hit direction from offset origin behind car center
-      const origin = car.pos.subtract(car.up.scale(0.35)).subtract(car.forward.scale(0.35));
-      const hitDir = ball.pos.subtract(origin);
-      if (hitDir.lengthSquared() < 1e-4) hitDir.copyFrom(car.forward);
-      hitDir.normalize();
-
-      const flipBonus = car.flipSpinTimer > 0 ? 1.32 : 1.0;
-      const ramBonus = car.powerRamTimer > 0 ? 1.75 : 1.0;
-      const basePop = (8.5 + car.speed * 0.56) * flipBonus * ramBonus;
-
-      const curBallVel = ball.vel.clone();
-      const targetVel = curBallVel.scale(0.38).add(car.vel.scale(0.62)).add(hitDir.scale(basePop));
-      const tSpd = targetVel.length();
-      if (tSpd > 68) targetVel.scaleInPlace(68 / tSpd);
-      if (targetVel.y < 2.0 && car.pos.y < 1.5) targetVel.y += 2.6;
-
-      if (ball.aggregate?.body) {
-        ball.aggregate.body.setLinearVelocity(targetVel);
-      }
-      ball.vel.copyFrom(targetVel);
-      ball.recordTouch(car);
-
-      const shotKph = Math.round(targetVel.length() * 3.6);
-      if (car.isPlayer) {
-        profile.topShotKph = Math.max(profile.topShotKph, shotKph);
-      }
-
-      audio.playBallHit(Math.min(1, targetVel.length() / 42));
-      if (car.isPlayer && settings.cameraShake && targetVel.length() > 26) {
-        arenaCam.addShake(0.24);
-      }
-
-      // Contextual Rocket League Medals
-      if (!firstTouchAwarded && settings.mode !== 'freeplay') {
-        firstTouchAwarded = true;
-        car.score += 10;
-        if (car.isPlayer) addToast('FIRST TOUCH +10', 'cobalt');
-      }
-      if (!car.grounded && ball.pos.y > 5.5) {
-        car.aerials += 1;
-        car.score += 25;
-        if (car.isPlayer) {
-          profile.aerials += 1;
-          addToast('AERIAL HIT +25', 'gold');
-        }
-      }
-
-      // Shot on goal / Save detection
-      const enemyZ = car.team === 0 ? ARENA.HZ : -ARENA.HZ;
-      const ownZ = -enemyZ;
-      if (Math.sign(targetVel.z) === Math.sign(enemyZ) && Math.abs(targetVel.z) > 14 && Math.abs(ball.pos.x + (targetVel.x / (targetVel.z || 1)) * (enemyZ - ball.pos.z)) < ARENA.GOAL_HALF_W + 2) {
-        car.shots += 1;
-        car.score += 10;
-        if (car.isPlayer) addToast('SHOT ON GOAL +10', 'cobalt');
-      } else if (Math.abs(ball.pos.z - ownZ) < 18 && Math.sign(curBallVel.z) === Math.sign(ownZ) && Math.sign(targetVel.z) !== Math.sign(ownZ)) {
-        const epic = Math.abs(ball.pos.z - ownZ) < 6.5;
-        car.saves += 1;
-        car.score += epic ? 75 : 50;
-        if (car.isPlayer) {
-          profile.saves += 1;
-          addToast(epic ? 'EPIC SAVE! +75' : 'SAVE! +50', 'gold');
-        }
-      }
+      const obb = computeCarBallOBBContact(car, ball.pos);
+      if (!obb.hit) continue;
+      handleCarBallContact(car, obb.contactPt, obb.obbNormal, false);
     }
   }
 
@@ -564,52 +800,8 @@ const RESPAWN_SPOTS = [
         const diff = b.pos.subtract(a.pos);
         const dist = diff.length();
         if (dist >= 3.35) continue;
-
         const dir = dist > 0.05 ? diff.scale(1 / dist) : new Vector3(1, 0, 0);
-        const aDemosB = a.team !== b.team && ((a.isSupersonic && Vector3.Dot(dir, a.forward) > 0.45) || a.powerRamTimer > 0);
-        const bDemosA = a.team !== b.team && ((b.isSupersonic && Vector3.Dot(dir.scale(-1), b.forward) > 0.45) || b.powerRamTimer > 0);
-
-        if (aDemosB && !bDemosA) {
-          spawnExplosion(b.pos, new Color3(1, 0.45, 0.1), 20);
-          b.demolish();
-          a.demos += 1;
-          a.score += 30;
-          if (a.isPlayer) {
-            profile.demos += 1;
-            addToast(`DEMOLISHED ${b.name}! +30`, 'solar');
-          }
-          if (b.isPlayer) addToast(`DEMOLISHED BY ${a.name}!`, 'solar');
-          audio.playDemoExplosion();
-          if (settings.cameraShake) arenaCam.addShake(0.6);
-          if (ball.spikedToCar === b) ball.spikedToCar = null;
-          continue;
-        }
-        if (bDemosA && !aDemosB) {
-          spawnExplosion(a.pos, new Color3(1, 0.45, 0.1), 20);
-          a.demolish();
-          b.demos += 1;
-          b.score += 30;
-          if (b.isPlayer) {
-            profile.demos += 1;
-            addToast(`DEMOLISHED ${a.name}! +30`, 'solar');
-          }
-          if (a.isPlayer) addToast(`DEMOLISHED BY ${b.name}!`, 'solar');
-          audio.playDemoExplosion();
-          if (settings.cameraShake) arenaCam.addShake(0.6);
-          if (ball.spikedToCar === a) ball.spikedToCar = null;
-          continue;
-        }
-
-        // Physical bump impulse (guarded by cooldown to prevent multi-frame sky-launch)
-        if (a.carBumpCooldown <= 0 && b.carBumpCooldown <= 0) {
-          a.carBumpCooldown = 0.16;
-          b.carBumpCooldown = 0.16;
-          const push = dir.scale(11.0).add(new Vector3(0, 1.8, 0));
-          b.vel.addInPlace(push);
-          a.vel.subtractInPlace(push);
-          if (b.aggregate?.body) b.aggregate.body.setLinearVelocity(b.vel);
-          if (a.aggregate?.body) a.aggregate.body.setLinearVelocity(a.vel);
-        }
+        handleCarCarContact(a, b, a.pos.add(b.pos).scale(0.5), dir);
       }
     }
   }
@@ -691,7 +883,7 @@ const RESPAWN_SPOTS = [
   function resumeMatch() {
     if (phase !== 'paused') return;
     phase = phaseBeforePause;
-    scene.physicsEnabled = true;
+    scene.physicsEnabled = phase === 'playing' || phase === 'goal_replay';
     pauseScreen.hidden = true;
   }
 
@@ -916,6 +1108,7 @@ const RESPAWN_SPOTS = [
       }
       if (countdownTimer <= 0) {
         phase = 'playing';
+        scene.physicsEnabled = true;
         audio.playCountdown(true);
         showCallout('GO!', '', '#00e5ff');
         setTimeout(() => {
@@ -941,6 +1134,7 @@ const RESPAWN_SPOTS = [
         }
         elCenterCallout.hidden = true;
         setupKickoffPositions();
+        scene.physicsEnabled = false;
         phase = 'countdown';
         countdownTimer = 2.6;
         lastBeepSecond = 3;
@@ -1038,6 +1232,7 @@ const RESPAWN_SPOTS = [
                 }
               }, 1400);
               setupKickoffPositions();
+              scene.physicsEnabled = false;
               phase = 'countdown';
               countdownTimer = 2.6;
               lastBeepSecond = 3;
@@ -1064,12 +1259,14 @@ const RESPAWN_SPOTS = [
         difficulty: settings.difficulty,
         backend,
         havokReady: physics.ok,
+        physicsStats: { ...physics.stats },
         score: [...score],
         matchTimer,
         overtime,
         ball: {
           pos: [ball.pos.x, ball.pos.y, ball.pos.z],
           vel: [ball.vel.x, ball.vel.y, ball.vel.z],
+          angVel: [ball.angVel.x, ball.angVel.y, ball.angVel.z],
           speed: ball.speed,
           frozen: ball.frozenTimer > 0,
           spiked: !!ball.spikedToCar,
@@ -1077,6 +1274,9 @@ const RESPAWN_SPOTS = [
         player: playerCar ? {
           pos: [playerCar.pos.x, playerCar.pos.y, playerCar.pos.z],
           vel: [playerCar.vel.x, playerCar.vel.y, playerCar.vel.z],
+          angVel: [playerCar.angVel.x, playerCar.angVel.y, playerCar.angVel.z],
+          lastJumpDir: [playerCar.lastJumpDir.x, playerCar.lastJumpDir.y, playerCar.lastJumpDir.z],
+          dodgeDir: [playerCar.dodgeDir.x, playerCar.dodgeDir.y, playerCar.dodgeDir.z],
           speed: playerCar.speed,
           boost: playerCar.boost,
           grounded: playerCar.grounded,

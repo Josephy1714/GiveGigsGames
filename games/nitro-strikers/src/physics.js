@@ -103,10 +103,18 @@ export async function initHavok(scene) {
       console.warn('Could not raise Havok speed limit:', e);
     }
 
+    const stats = {
+      collisionEvents: 0,
+      carBallImpacts: 0,
+      carCarImpacts: 0,
+      arenaImpacts: 0,
+    };
+
     return {
       ok: true,
       plugin,
       havok,
+      stats,
       PhysicsAggregate,
       PhysicsShapeType,
       PhysicsMotionType,
@@ -116,6 +124,7 @@ export async function initHavok(scene) {
     return {
       ok: false,
       plugin: null,
+      stats: { collisionEvents: 0, carBallImpacts: 0, carCarImpacts: 0, arenaImpacts: 0 },
       error: String(err),
     };
   }
@@ -149,4 +158,26 @@ export function teleportBody(plugin, aggregate, pos, quat, linVel = null, angVel
   } catch { /* ignore */ }
   if (linVel) body.setLinearVelocity(linVel);
   if (angVel) body.setAngularVelocity(angVel);
+}
+
+function isFiniteVec3(v) {
+  return !!v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+}
+
+/**
+ * Safely applies a linear world-space Havok impulse at a world-space point.
+ */
+export function applyBodyImpulse(body, impulse, point) {
+  if (!body || !isFiniteVec3(impulse) || !isFiniteVec3(point)) return;
+  if (impulse.lengthSquared() < 1e-10) return;
+  body.applyImpulse(impulse, point);
+}
+
+/**
+ * Safely applies a world-space Havok angular impulse.
+ */
+export function applyBodyAngularImpulse(body, angImpulse) {
+  if (!body || !isFiniteVec3(angImpulse)) return;
+  if (angImpulse.lengthSquared() < 1e-10) return;
+  body.applyAngularImpulse(angImpulse);
 }
