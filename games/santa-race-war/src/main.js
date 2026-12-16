@@ -22,6 +22,7 @@ import {
 } from './contracts.js';
 import { EventBus, EVENT_TYPES } from './core/events.js';
 import { clamp, wrapAngle } from './core/math.js';
+import { createTrackRecovery, updateTrackRecovery } from './core/track-recovery.js';
 import { createEngineAndScene } from './core/engine.js';
 import { createInputManager } from './core/input.js';
 import { SaveManager, awardCoins } from './core/save.js';
@@ -173,6 +174,7 @@ export class SantaRaceWarApp {
     this.exploreWorld = null;
     this._battleVisuals = null;
     this.vehicles = [];
+    this._trackRecovery = new WeakMap();
     this.vehicleMeshes = new Map();
     this.driverMeshes = new Map();
     this.aiControllers = new Map();
@@ -1224,8 +1226,9 @@ export class SantaRaceWarApp {
     return groundY;
   }
 
-  _recoverVehicle(veh) {
+  _recoverVehicle(veh, recoveryS = null) {
     if (!veh) return;
+    this._trackRecovery.delete(veh);
     this.combat?.projectiles?.cancelShunt?.(veh.id);
     const isBattle = BATTLE_MODES.has(this.matchConfig?.modeId);
     const isExplore = this.matchConfig?.modeId === MODE_IDS.FREE_ROAM;
@@ -1318,7 +1321,7 @@ export class SantaRaceWarApp {
       }
     } else {
       const rec = this.world.trackSpline.getRecoveryTransform(
-        vp,
+        Number.isFinite(recoveryS) ? recoveryS : vp,
         this.matchConfig?.reverse ? -1 : 1,
         0.85
       );
@@ -1332,6 +1335,19 @@ export class SantaRaceWarApp {
     }
     const quat = yawToQuat(yaw);
     veh.teleport(pos, quat);
+    if (Number.isFinite(recoveryS)) {
+      // Rebase lap tracking so the teleport cannot count as a finish crossing.
+      const projection = this.world.trackSpline.projectPoint(pos);
+      const mode = this.modeManager?.activeMode;
+      const progress = mode?.progressStates?.get(veh.state.id) ||
+        (veh === this.playerVehicle ? mode?.progressState : null);
+      if (progress?.initialized) {
+        progress.lastS = projection.s;
+        progress.lastSampleIdx = projection.sampleIndex;
+        progress.lastProjection = projection;
+        progress.wrongWay = false;
+      }
+    }
     veh.state.invulnTimer = Math.max(veh.state.invulnTimer || 0, 1.5);
 
     // Snap camera immediately so damp() never drags underground between old & recovered spots (BUG-03)
@@ -1393,6 +1409,29 @@ export class SantaRaceWarApp {
         this._recoverVehicle(this.player2Vehicle);
       }
       this.inputsById[this.player2Vehicle.id] = this.player2Input;
+    }
+
+    // Check racers only. Free roam and battle intentionally allow off-circuit driving.
+    if (!isBattle && this.matchConfig?.modeId !== MODE_IDS.FREE_ROAM) {
+      for (const veh of [this.playerVehicle, this.matchConfig?.splitScreen ? this.player2Vehicle : null]) {
+        if (!veh || veh.state?.finished || veh.state?.eliminated) continue;
+        let recovery = this._trackRecovery.get(veh);
+        if (!recovery) {
+          recovery = createTrackRecovery();
+          this._trackRecovery.set(veh, recovery);
+        }
+        recovery.sampleTime += dt;
+        if (recovery.sampleTime < 0.25) continue;
+        const elapsed = recovery.sampleTime;
+        recovery.sampleTime = 0;
+        const position = veh.node?.position ?? veh.state.position;
+        if (![position.x, position.y, position.z].every(Number.isFinite)) continue;
+        const projection = this.world.trackSpline.projectWithBranches(position);
+        const direction = this.matchConfig?.reverse ? -1 : 1;
+        if (updateTrackRecovery(recovery, projection, position, veh.state.forward, direction, elapsed, veh.state.velocity)) {
+          this._recoverVehicle(veh, recovery.safeS ?? projection.s);
+        }
+      }
     }
 
     const activeModeForAi = this.modeManager?.activeMode;
