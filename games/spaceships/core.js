@@ -718,6 +718,12 @@ export class SpaceGameCore {
       this.setLockedTarget(null);
       return;
     }
+    if (!this.lockedTarget) {
+      const lead = this.ships[0];
+      const nearest = [...this.aliens].sort((a, b) => a.pos.distanceToSquared(lead.pos) - b.pos.distanceToSquared(lead.pos))[0];
+      this.setLockedTarget(nearest);
+      return;
+    }
     const lead = this.ships[0];
     const sorted = [...this.aliens].sort((a, b) => a.pos.distanceToSquared(lead.pos) - b.pos.distanceToSquared(lead.pos));
     const idx = sorted.indexOf(this.lockedTarget);
@@ -1027,8 +1033,15 @@ export class SpaceGameCore {
     if (this._preHangarCamMode) this.cameraDirector?.setMode?.(this._preHangarCamMode, true);
     this._preHangarCamMode = null;
     this.dockedStation = null;
+    this.stationApproach = null;
+    this.planetaryLanding = null;
+    this.keys = {};
+    this.pointerFireHeld = false;
+    this.state.running = true;
+    if (this.flightDynamics) this.flightDynamics.manualFlight = true;
     document.body.classList.remove('is-docked');
     this.tacticalHud?.closeStationModal();
+    this.tacticalHud?.starMapModal?.classList.remove('open');
     const lead = this.ships[0];
     if (lead && station) {
       const away = lead.pos.clone().sub(station.mesh.position);

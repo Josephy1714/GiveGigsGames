@@ -23,6 +23,12 @@ let slideVX = 0;
 const gravity = -22;
 const jumpForce = 13;
 const horizontalSpeed = 9.6;
+const LAND_RADIUS = 1.52;
+const COYOTE_MS = 110;
+const JUMP_BUFFER_MS = 140;
+let coyoteTimer = 0;
+let jumpBufferTimer = 0;
+let lastLandPlat = null;
 let moveDirection = 0;
 window.moveDirection = 0;
 let jetpackTimer = 0;
@@ -239,6 +245,11 @@ function init() {
     generatePlatforms(0, 28);
     installSessionControls();
 
+    window.jump = function jump() {
+        if (!gameActive) return;
+        jumpBufferTimer = JUMP_BUFFER_MS;
+        if (velocityY < 4) velocityY = Math.max(velocityY, jumpForce * 0.92);
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     startBtn.addEventListener('click', function () { initAudio(); resetGame(); });
@@ -583,16 +594,24 @@ function animate() {
             }
         }
 
+        if (coyoteTimer > 0) coyoteTimer = Math.max(0, coyoteTimer - dt * 1000);
+        if (jumpBufferTimer > 0) jumpBufferTimer = Math.max(0, jumpBufferTimer - dt * 1000);
+
         // Platform landing check
-        if (velocityY < 0 && jetpackTimer <= 0) {
+        if ((velocityY < 0 || jumpBufferTimer > 0) && jetpackTimer <= 0) {
             for (let i = platforms.length - 1; i >= 0; i--) {
                 const plat = platforms[i];
                 if (plat.broken) continue;
                 const top = plat.mesh.position.y + 0.24;
-                if (prevY >= top - 0.12 && playerY <= top && Math.abs(playerX - plat.mesh.position.x) <= 1.85) {
+                const nearTop = prevY >= top - 0.22 && playerY <= top + 0.08;
+                const overLedge = Math.abs(playerX - plat.mesh.position.x) <= LAND_RADIUS;
+                if ((nearTop || (coyoteTimer > 0 && lastLandPlat === plat && overLedge && playerY <= top + 0.35)) && overLedge) {
                     playerY = top;
                     squashY = 0.68;
                     bounceCombo++;
+                    lastLandPlat = plat;
+                    coyoteTimer = COYOTE_MS;
+                    jumpBufferTimer = 0;
                     if (plat.type === 'spring') {
                         velocityY = jumpForce * 1.75;
                         spinTimer = 0.55;

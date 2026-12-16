@@ -284,17 +284,21 @@ html, body {
     display: none !important;
 }
 
+.touch-control-cue { display: none; }
+.desktop-control-cue { display: block; }
+
 .mobile-controls {
     display: none;
     position: absolute;
-    left: max(16px, env(safe-area-inset-left));
-    right: max(16px, env(safe-area-inset-right));
-    bottom: max(18px, env(safe-area-inset-bottom));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
     justify-content: space-between;
     align-items: flex-end;
     gap: 12px;
     pointer-events: none;
     z-index: 25;
+    padding-bottom: 4px;
 }
 
 .mobile-controls.hidden {
@@ -340,12 +344,15 @@ html, body {
 }
 
 @media (pointer: coarse) {
+    .desktop-control-cue { display: none; }
+    .touch-control-cue { display: block; }
     .mobile-controls {
         display: flex;
+        bottom: max(8px, env(safe-area-inset-bottom));
     }
 
     .jungle-feed {
-        bottom: calc(92px + env(safe-area-inset-bottom));
+        bottom: calc(78px + env(safe-area-inset-bottom));
         font-size: 12px;
         padding: 5px 12px;
     }

@@ -216,8 +216,8 @@ function init() {
     const canvas = document.getElementById('TEMPLATE-4weird-gameCanvas');
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
     const isMobile = window.matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints || 0) > 0;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
-    renderer.shadowMap.enabled = true;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.15 : 2));
+    renderer.shadowMap.enabled = !isMobile;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if (renderer.outputEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
     clock = new THREE.Clock();
@@ -228,9 +228,9 @@ function init() {
 
     sunLight = new THREE.DirectionalLight(0xffb74d, 0.75);
     sunLight.position.set(12, 28, 10);
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 1024;
-    sunLight.shadow.mapSize.height = 1024;
+    sunLight.castShadow = renderer.shadowMap.enabled;
+    sunLight.shadow.mapSize.width = 512;
+    sunLight.shadow.mapSize.height = 512;
     sunLight.shadow.camera.near = 2;
     sunLight.shadow.camera.far = 80;
     sunLight.shadow.camera.left = -28;
@@ -817,8 +817,8 @@ function triggerPulse() {
         }
     }
     bannerEl.textContent = stunned > 0
-        ? 'DECIPHER PULSE! Stunned ' + stunned + ' Audit Golem(s) for 2.6s!'
-        : 'Decipher Pulse scanned nearby corridors!';
+        ? 'DECIPHER PULSE! Stunned ' + stunned + ' Audit Golem(s) for 2.6s — they cannot be destroyed, only paused. Grab leads and reach the emerald Exit Portal.'
+        : 'Decipher Pulse scanned nearby corridors! Golems stay active unless the pulse hits them.';
     updateHUD();
 }
 
@@ -957,7 +957,9 @@ function stepGuardians(dt) {
             shakeTime = 0.28;
             spawnBurst(player.position, 0xef4444, 16);
             playSfx('hit');
-            bannerEl.textContent = 'Audit Golem hit! Press Space/Shift for Decipher Pulse!';
+            bannerEl.textContent = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+                ? 'Audit Golem hit! Tap PULSE to stun nearby golems — they cannot be destroyed.'
+                : 'Audit Golem hit! Press Space/Shift for Decipher Pulse!';
             updateHUD();
             if (hearts <= 0) {
                 window.endGame('Audit Golems Overwhelmed You!');
@@ -978,6 +980,11 @@ function updateHUD() {
 }
 
 function startGame() {
+    const jumpBtn = document.getElementById('madi-btn-jump');
+    const actBtn = document.getElementById('madi-btn-act');
+    if (jumpBtn) jumpBtn.textContent = 'PULSE';
+    if (actBtn) actBtn.textContent = 'PULSE';
+    window.jump = function () { window.triggerPulse && window.triggerPulse(); };
     pauseScreen.classList.add('hidden');
     startScreen.classList.add('hidden');
     gameOverScreen.classList.add('hidden');
@@ -1240,7 +1247,10 @@ function animate() {
         }
         camera.lookAt(player.position.x, player.position.y + 0.6, player.position.z);
 
-        updateHUD();
+        if (!window.__templeHudTick || (performance.now() - window.__templeHudTick) > 80) {
+            window.__templeHudTick = performance.now();
+            updateHUD();
+        }
         if (timeLeft <= 0) {
             window.endGame('The temple lockdown timer expired!');
         }
@@ -1289,7 +1299,10 @@ function animate() {
     }
 
     renderer.render(scene, camera);
-    drawTempleMap();
+    if (!window.__templeMapTick || (performance.now() - window.__templeMapTick) > 120) {
+        window.__templeMapTick = performance.now();
+        drawTempleMap();
+    }
 }
 
 function installSessionControls() {

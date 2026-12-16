@@ -47,7 +47,7 @@ let moveDir = 0;
 let leftHeld = false;
 let rightHeld = false;
 window.moveDir = 0;
-const speed = 13.5; // faster strafe = easier dodges
+const speed = 16.4; // snappier mobile strafe
 let fireCooldown = 0;
 let spawnTimer = 0;
 let orbTimer = 6.5;
@@ -1478,7 +1478,7 @@ function updateCamera(dt, snap) {
     if (snap) {
         camX = targetCamX;
     } else {
-        camX += (targetCamX - camX) * Math.min(1, (dt || 0.016) * 14);
+        camX += (targetCamX - camX) * Math.min(1, (dt || 0.016) * 22);
     }
     let sx = 0, sy = 0;
     if (shakeTime > 0 && !window.__rdReducedMotion) {
@@ -1866,7 +1866,9 @@ function animate() {
                 beams.splice(i, 1);
                 dragonHP -= b.dmg;
                 score += 45;
-                flashTimer = 0.08;
+                flashTimer = 0.18;
+                spawnBurst(b.mesh.position, 0xfde047, 10);
+                if (feedEl) feedEl.textContent = 'HIT! Dragon taking damage.';
                 playSfx('hitBoss');
                 saveBest();
                 updateHUD();

@@ -374,7 +374,15 @@ function updateHUD() {
     bestSpan.textContent = String(bestScore);
 }
 
+function labelTouchButtons() {
+    const jump = document.getElementById('madi-btn-jump');
+    const act = document.getElementById('madi-btn-act');
+    if (jump) jump.textContent = 'NEXT';
+    if (act) act.textContent = 'LINK';
+}
+
 function startGame() {
+    labelTouchButtons();
     pauseScreen.classList.add('hidden');
     startScreen.classList.add('hidden');
     gameOverScreen.classList.add('hidden');

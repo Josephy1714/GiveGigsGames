@@ -337,7 +337,7 @@
       button.classList.add('pressed');
       lastInput = Date.now();
       if (!firstContact) return;
-      if (key === 'jump' || key === 'dash' || key === 'attack') pendingActions.add(key);
+      if (key === 'jump' || key === 'dash' || key === 'attack' || key === 'down') pendingActions.add(key);
       if (key === 'left' || key === 'right') {
         const now = performance.now();
         if (lastTapKey === key && now - lastTapDir < 300 && player && player.dashCd <= 0) {
@@ -552,7 +552,8 @@
     hitStop = 3;
     shakeTime = 0.14;
     playSfx('hit');
-    spawnParticles(defender.x + defender.w / 2, defender.y + defender.h / 2, '#fde047', 14, 6.5);
+    spawnParticles(defender.x + defender.w / 2, defender.y + defender.h / 2, '#fde047', 22, 8.2);
+    spawnParticles(defender.x + defender.w / 2, defender.y + defender.h / 2, '#ffffff', 8, 4.2);
     addPopup(defender.x + 15, defender.y - 10, `+${Math.round(dmg * mult)}%`, '#fb7185');
   }
 
@@ -634,9 +635,19 @@
 
     ctx.fillStyle = col;
     ctx.shadowColor = col;
-    ctx.shadowBlur = f.dash > 0 ? 24 : 14;
+    ctx.shadowBlur = f.dash > 0 ? 28 : 16;
     ctx.fillRect(dx, dy, drawW, drawH);
     ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#ffffffcc';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(dx, dy, drawW, drawH);
+    ctx.fillStyle = f.team === 'phone' ? '#ffd1e6' : '#d6f6ff';
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, dy + drawH);
+    ctx.lineTo(cx + 8, dy + drawH);
+    ctx.lineTo(cx + f.face * 6, dy + drawH + 8);
+    ctx.closePath();
+    ctx.fill();
 
     // Headband + eyes
     ctx.fillStyle = '#0f172a';

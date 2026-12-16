@@ -561,8 +561,8 @@
 
   var guideEl = null;
   var GUIDE_HTML = [
-    '<b>1 · Shoot</b> — click drones (or steer the probe with WASD and press Space). Weavers serpentine, divers hunt the probe, shielded elites need 3 hits, splitters burst into mites.',
-    '<b>2 · EMP</b> — Space/E zaps everything near the probe. Q = OVERDRIVE (double score), F = decoy probe, C = proximity mine.',
+    '<b>1 · Shoot</b> — tap drones, or drag the left stick and tap EMP. Weavers serpentine, divers hunt the probe, shielded elites need 3 hits, splitters burst into mites.',
+    '<b>2 · EMP</b> — tap EMP to zap nearby drones. Use the ability buttons for overdrive, decoy, and mines.',
     '<b>3 · Packets</b> — gold data (+score/+repair), cyan surge (cooldown cuts), green repair (big heal). 2 per wave pays a +300 quota bonus.',
     '<b>4 · Waves</b> — clear each wave to advance; bosses guard waves 5 & 10. Win by clearing wave 10. Combo decays — keep killing.',
     '<b>5 · Sectors</b> — open the Sector Warp Hub to inspect each world, set a home-sector bonus, or warp out. P pauses, H opens this guide.'

@@ -105,7 +105,8 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                         <span class="btn-emoji">🌴</span> Enter the Jungle
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Controls:</strong> <strong>Space / W / Up</strong> Jump &amp; Double-Jump &middot; <strong>Down / S</strong> Slide / Fast-Fall &middot; <strong>P / Esc</strong> Pause</p>
+                        <p class="desktop-control-cue"><strong>Controls:</strong> <strong>Space / W / Up</strong> Jump &amp; Double-Jump &middot; <strong>Down / S</strong> Slide / Fast-Fall &middot; <strong>P / Esc</strong> Pause</p>
+                        <p class="touch-control-cue"><strong>Touch:</strong> Tap Jump or swipe up to leap. Tap Slide or swipe down to duck. Hazards glow red/purple; coins stay gold.</p>
                     </div>
                 </div>
             </div>
@@ -211,7 +212,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
         var hint = document.createElement('div');
         hint.setAttribute('id', 'fourweird-fs-hint');
         hint.setAttribute('class', 'fourweird-fs-hint');
-        hint.textContent = 'Space / click to jump • F or ⛶ for fullscreen';
+        hint.textContent = (window.matchMedia('(pointer: coarse)').matches ? 'Tap Jump to leap' : 'Space / click to jump') + ' • F or ⛶ for fullscreen';
         frame.appendChild(hint);
         setTimeout(function () { try { hint.classList.add('fourweird-fs-hint-hide'); } catch (x) {} setTimeout(function () { try { if (hint.parentNode) { hint.parentNode.removeChild(hint); } } catch (y) {} }, 800); }, 5000);
       }

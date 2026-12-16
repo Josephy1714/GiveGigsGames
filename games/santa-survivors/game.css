@@ -239,9 +239,15 @@ h1 span { color: var(--crimson); }
 .controls-hint {
   margin: 0.85rem 0 0;
   text-align: center;
-  color: #8fa6bd;
-  font-size: 0.78rem;
+  color: #dbeafe;
+  font-size: 0.82rem;
   line-height: 1.4;
+}
+.touch-control-cue { display: none; }
+.desktop-control-cue { display: block; }
+@media (pointer: coarse) {
+  .desktop-control-cue { display: none; }
+  .touch-control-cue { display: block; }
 }
 
 #hud {
@@ -514,8 +520,9 @@ h1 span { color: var(--crimson); }
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.72rem;
-  color: #c5d7ea;
+  color: #f8fbff;
   border-color: rgba(110, 203, 255, 0.28);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .boss-bar-wrap {
@@ -620,6 +627,27 @@ h1 span { color: var(--crimson); }
   .panel { padding: 0.75rem; }
   .class-grid { grid-template-columns: 1fr 1fr; }
   .class-card p { display: none; }
+  #hud .top-left, #hud .top-right {
+    top: max(22px, env(safe-area-inset-top));
+    max-width: 48%;
+  }
+  .pill { background: rgba(6, 14, 28, 0.92); color: #f8fbff; }
+  .bars { bottom: calc(92px + env(safe-area-inset-bottom)); }
+}
+@media (pointer: coarse) {
+  .overlay { padding-bottom: max(28px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  .kill-toast, .event-banner {
+    background: rgba(6, 14, 28, 0.9);
+    border: 1px solid rgba(240, 208, 96, 0.35);
+    border-radius: 12px;
+    color: #fff8dc;
+    text-shadow: 0 2px 0 #4a1020, 0 0 14px rgba(0, 0, 0, 0.55);
+  }
+  .bars {
+    bottom: calc(220px + env(safe-area-inset-bottom));
+    width: min(210px, calc(100% - 168px));
+  }
+  .pill.carol { display: none; }
 }
 
 @media (hover: hover) and (pointer: fine) {

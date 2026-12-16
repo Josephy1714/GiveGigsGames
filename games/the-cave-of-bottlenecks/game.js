@@ -16,7 +16,7 @@ const hudCache = {};
 let beamAngle = 0;
 let rotateDir = 0;
 window.rotateDir = 0;
-const rotationSpeed = 2.55;
+const rotationSpeed = 3.35;
 
 let wave = 1;
 let score = 0;
@@ -518,7 +518,7 @@ function resetGame() {
     spawnTimer = 0.3;
     shakeTime = 0;
 
-    statusEl.textContent = 'Wave 1: Melt Red spikes · Let Emerald Crystals reach you!';
+    statusEl.textContent = 'Wave 1: Melt Red spikes · Spare Emerald Crystals · Purple spikes appear from Wave 2';
     updateHUD();
     startGame();
 }
@@ -641,7 +641,9 @@ function animate() {
                         playSfx('melt');
                         saveBest();
                         if (overdriveCharge >= 100 && overdriveActiveTimer <= 0) {
-                            statusEl.textContent = 'OVERDRIVE READY! Tap Overdrive or press Space!';
+                            statusEl.textContent = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+                                ? 'OVERDRIVE READY! Tap Overdrive!'
+                                : 'OVERDRIVE READY! Tap Overdrive or press Space!';
                         }
                     }
                     scene.remove(st.mesh);

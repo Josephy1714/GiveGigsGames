@@ -185,6 +185,7 @@
     if (panel) return;
     try {
       panel = document.createElement('div');
+      panel.id = 'aiex-dlc-panel';
       Object.assign(panel.style, {
         position: 'absolute', right: '12px', top: '12px', zIndex: '30',
         display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch'
@@ -300,12 +301,15 @@
     try {
       if (storeGet(TUT_KEY, null)) return;
       const bar = document.createElement('div');
+      bar.id = 'aiex-tutorial-bar';
       Object.assign(bar.style, {
         position: 'absolute', left: '50%', bottom: '12px', transform: 'translateX(-50%)', zIndex: '31',
         background: 'rgba(2,6,23,0.92)', border: '1px solid #38bdf8', borderRadius: '10px',
         color: '#f0f9ff', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
       });
-      bar.textContent = '👋 New router? Click blue nodes to link them — gold surges grant +2s. Red firewalls cost 3s. Link them all before the clock dies.';
+      bar.textContent = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+        ? '👋 New router? Drag the stick or tap NEXT to cycle nodes, then tap LINK. Gold surges grant +2s. Red firewalls cost 3s.'
+        : '👋 New router? Click blue nodes to link them — gold surges grant +2s. Red firewalls cost 3s. Link them all before the clock dies.';
       const ok = document.createElement('button');
       ok.type = 'button'; ok.textContent = 'Got it';
       ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #38bdf8;background:#0c4a6e;color:#f0f9ff;cursor:pointer;font:600 12px system-ui';

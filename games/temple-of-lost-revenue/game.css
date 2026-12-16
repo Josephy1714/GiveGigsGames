@@ -183,3 +183,91 @@
 .TEMPLATE-4weird-game-frame.is-fullscreen .hud-item { font-size:1.05rem !important; }
 /* Title keyart backdrop under a dark gradient so the card stays readable. */
 #TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}
+
+.touch-control-cue { display: none; }
+.desktop-control-cue { display: block; }
+@media (pointer: coarse) {
+    .desktop-control-cue { display: none; }
+    .touch-control-cue { display: block; }
+    #mobile-controls,
+    #mobile-controls.madi-superseded {
+        display: flex !important;
+        background: linear-gradient(180deg, rgba(9,10,23,0), rgba(9,10,23,.88) 36%, #090a17);
+        padding: 10px 8px 8px;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+    }
+    #mobile-controls button {
+        background: #f59e0b !important;
+        border: 2px solid #fde68a !important;
+        color: #1c1206 !important;
+        box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
+    }
+    #btn-pulse {
+        background: #22d3ee !important;
+        color: #082f49 !important;
+        border: 2px solid #ecfeff !important;
+    }
+    #madi-rig { display: none !important; }
+}
+@media (max-width: 640px), (orientation: portrait) {
+    .temple-hud {
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        gap: 4px 6px;
+        max-height: none;
+        overflow: visible;
+    }
+    .hud-item {
+        padding: 4px 7px;
+        font-size: 0.66rem;
+    }
+    #temple-dlc-panel {
+        top: 92px !important;
+        left: 8px !important;
+        right: 8px !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        gap: 4px !important;
+    }
+    #temple-dlc-panel button {
+        min-height: 32px !important;
+        padding: 4px 8px !important;
+        font-size: 11px !important;
+    }
+    #temple-dlc-panel div {
+        flex: 1 1 160px;
+        text-align: left !important;
+    }
+    #temple-music-panel {
+        top: auto !important;
+        bottom: 248px !important;
+        left: auto !important;
+        right: 8px !important;
+        max-width: min(150px, 40%) !important;
+    }
+    #temple-tutorial-bar {
+        bottom: 196px !important;
+        max-width: min(340px, 88%) !important;
+    }
+    #temple-settings-bar {
+        bottom: 168px !important;
+        left: 8px !important;
+    }
+    #temple-music-toast-wrap {
+        bottom: 280px !important;
+        left: 8px !important;
+    }
+    #temple-music-carto-line,
+    #temple-music-report-line {
+        display: none;
+    }
+    .temple-banner {
+        bottom: 286px;
+        left: 8px;
+        right: 8px;
+        padding: 6px 8px;
+    }
+}

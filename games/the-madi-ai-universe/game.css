@@ -375,6 +375,20 @@
 /* Title keyart backdrop under a dark gradient so the card stays readable. */
 #TEMPLATE-4weird-start-screen { background: linear-gradient(rgba(5, 2, 16, 0.72) 0%, rgba(5, 2, 16, 0.9) 100%), url("assets/title-keyart.jpg") center/cover no-repeat, rgba(5, 2, 16, 0.9) !important; }
 
+.madiu-load-status {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 40;
+    padding: 10px 14px;
+    border-radius: 999px;
+    background: rgba(8, 10, 24, 0.88);
+    color: #e0f2fe;
+    font: 700 12px/1.2 system-ui, sans-serif;
+}
+.madiu-load-status.is-done { display: none; }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 640px) {
     .TEMPLATE-4weird-game-frame { max-width: none; height: 100vh; height: 100dvh; min-height: 0; border-radius: 0; border: none; }
@@ -390,6 +404,9 @@
     .overlay-actions { flex-direction: column; align-items: stretch; }
     #madiu-music-bounty-board { top: auto !important; bottom: 190px !important; max-width: min(220px, 42%) !important; }
     #madiu-music-toast-wrap { bottom: auto !important; top: 108px !important; }
+    #madiu-control-panel { top: 8px !important; }
+    .universe-hud { max-height: 92px; overflow: hidden; }
+    .map-tooltip { max-width: calc(100% - 20px); }
 }
 
 @media (max-width: 640px) {

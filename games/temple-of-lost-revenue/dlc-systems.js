@@ -261,6 +261,7 @@
     if (panel) return;
     try {
       panel = document.createElement('div');
+      panel.id = 'temple-dlc-panel';
       Object.assign(panel.style, {
         position: 'absolute', right: '12px', top: '12px', zIndex: '30',
         display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch'
@@ -277,7 +278,7 @@
         panel.appendChild(b);
         return b;
       }
-      pulseBtn = mkBtn('💥 Pulse', 'Fire the decipher pulse (Space)', function () {
+      pulseBtn = mkBtn('💥 Pulse', 'Fire the decipher pulse', function () {
         try { if (typeof triggerPulse === 'function') triggerPulse(); } catch (_) {}
       });
       chalBtn = mkBtn('🎯 Daily: off', 'Toggle the seeded daily challenge modifier', function () {
@@ -325,8 +326,8 @@
 
   var guideEl = null;
   var GUIDE_HTML = [
-    '<b>1 · Move</b> — WASD/arrows hop one cell. Collect all 5 gold leads, then step into the emerald Exit Portal.',
-    '<b>2 · Golems</b> — red audit golems patrol. A hit costs a heart; 3 hits end the run. Pulse (Space) stuns them.',
+    '<b>1 · Move</b> — D-pad or WASD/arrows hop one cell. Collect all 5 gold leads, then step into the emerald Exit Portal.',
+    '<b>2 · Golems</b> — red audit golems patrol. A hit costs a heart; 3 hits end the run. Pulse stuns them; they cannot be destroyed.',
     '<b>3 · Streaks</b> — every 3rd lead without a hit pays a +$150 bounty.',
     '<b>4 · Blessing</b> — once per run (floor 2+), fatal damage revives you at 1 heart and stuns every golem.',
     '<b>5 · Floors</b> — each floor pays $500 x floor and +14s. The radar tracks the nearest lead. P pauses, H opens this guide.'
@@ -373,12 +374,15 @@
     try {
       if (storeGet(TUT_KEY, null)) return;
       const bar = document.createElement('div');
+      bar.id = 'temple-tutorial-bar';
       Object.assign(bar.style, {
         position: 'absolute', left: '50%', bottom: '12px', transform: 'translateX(-50%)', zIndex: '31',
         background: 'rgba(2,6,23,0.92)', border: '1px solid #facc15', borderRadius: '10px',
         color: '#fefce8', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
       });
-      bar.textContent = '👋 New delver? Grab 5 gold leads, dodge red golems, then reach the green exit. Space stuns golems around you.';
+      bar.textContent = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+        ? '👋 New delver? Grab 5 gold leads, dodge red golems, then reach the green exit. Tap PULSE to stun golems around you.'
+        : '👋 New delver? Grab 5 gold leads, dodge red golems, then reach the green exit. Space stuns golems around you.';
       const ok = document.createElement('button');
       ok.type = 'button'; ok.textContent = 'Got it';
       ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #facc15;background:#854d0e;color:#fefce8;cursor:pointer;font:600 12px system-ui';
@@ -403,6 +407,7 @@
   function buildSettings() {
     try {
       const bar = document.createElement('div');
+      bar.id = 'temple-settings-bar';
       Object.assign(bar.style, { position: 'absolute', left: '12px', bottom: '12px', zIndex: '30', display: 'flex', gap: '6px' });
       function tgl(label, get, set) {
         const b = document.createElement('button');

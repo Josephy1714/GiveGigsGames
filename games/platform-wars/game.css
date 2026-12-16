@@ -37,7 +37,10 @@ canvas{width:100%;height:auto;display:block;border:1px solid #58649e;border-radi
 html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
 body{-webkit-tap-highlight-color:transparent;touch-action:pan-y}
 #arena{touch-action:none;-webkit-user-select:none;user-select:none}
-.touch{position:fixed;left:0;right:0;bottom:0;z-index:30;pointer-events:none;justify-content:space-between;align-items:flex-end;padding:0 max(12px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));margin:0;max-width:none}
+.touch{position:fixed;left:0;right:0;bottom:0;z-index:30;pointer-events:none;justify-content:space-between;align-items:flex-end;padding:10px max(12px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));margin:0;max-width:none;background:linear-gradient(180deg,rgba(9,10,23,0),rgba(9,10,23,.96) 28%,#090a17)}
+.touch-control-cue{display:none}.desktop-control-cue{display:block}
+@media(pointer:coarse){.desktop-control-cue{display:none}.touch-control-cue{display:block}#game{padding-bottom:92px}}
+#lobby[hidden]{display:none!important}
 .pad-cluster{display:flex;gap:12px;pointer-events:auto}
 .touch button{pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;width:68px;height:68px;border-radius:50%;font-size:1.6rem;background:#26325ecc;border:2px solid #7288cb;color:#fff;box-shadow:0 6px 24px #000a;opacity:.92}
 .touch button small{display:block;font-size:.55rem;letter-spacing:.08em;color:#c4cef0}

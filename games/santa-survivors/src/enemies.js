@@ -3,7 +3,7 @@ import { createEnemyMesh } from './characters.js';
 
 let nextId = 1;
 
-const MAX_ENEMIES = 140;
+const MAX_ENEMIES = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? 72 : 140;
 
 const TYPES = [
   { id: 'coal', name: 'Lump of Coal', hp: 28, speed: 5.2, damage: 8, xp: 4, weight: 1 },

@@ -469,6 +469,11 @@ export class CareerDirector {
         #career-rail .career-detail { font-size: 11.5px; }
         #career-rail .career-cta { width: 100%; }
       }
+      @media (pointer: coarse), (max-width: 560px) {
+        #career-rail { top: 62px; width: calc(100vw - 16px); }
+        #career-rail .career-kicker { font-size: 10px; }
+        #career-rail .career-title { font-size: 13px; }
+      }
     `;
     document.head.appendChild(style);
 

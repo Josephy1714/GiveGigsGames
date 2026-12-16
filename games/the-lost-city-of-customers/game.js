@@ -185,6 +185,20 @@ function init() {
         if (t) onCanvasClick({ clientX: t.clientX, clientY: t.clientY });
     }, { passive: false });
     window.addEventListener('keydown', onKeyDown);
+    const pad = document.getElementById('scanner-pad');
+    if (pad) {
+        pad.addEventListener('click', function (e) {
+            const btn = e.target.closest('button');
+            if (!btn || !gameActive) return;
+            const move = btn.getAttribute('data-move');
+            if (move === 'up') cursorR = Math.max(0, cursorR - 1);
+            else if (move === 'down') cursorR = Math.min(rows - 1, cursorR + 1);
+            else if (move === 'left') cursorC = Math.max(0, cursorC - 1);
+            else if (move === 'right') cursorC = Math.min(cols - 1, cursorC + 1);
+            else if (move === 'scan') scanTile(terrainTiles[cursorR * cols + cursorC]);
+            if (move !== 'scan') syncCursor();
+        });
+    }
     startBtn.addEventListener('click', function () { initAudio(); resetGame(); });
     resumeBtn.addEventListener('click', resumeGame);
     restartBtn.addEventListener('click', resetGame);
@@ -224,11 +238,46 @@ function buildCursor() {
     syncCursor();
 }
 
+function nearestUnfoundTarget() {
+    let best = null;
+    let bestD = 99;
+    for (const t of targets) {
+        if (t.found) continue;
+        const d = Math.hypot(t.r - cursorR, t.c - cursorC);
+        if (d < bestD) { bestD = d; best = t; }
+    }
+    return best;
+}
+
+function updateWaypoint() {
+    const el = document.getElementById('scanner-waypoint');
+    if (!el) return;
+    const t = nearestUnfoundTarget();
+    if (!t) { el.textContent = 'All customers found — finish the sector'; return; }
+    const dr = t.r - cursorR;
+    const dc = t.c - cursorC;
+    const ns = dr < 0 ? 'N' : dr > 0 ? 'S' : '';
+    const ew = dc < 0 ? 'W' : dc > 0 ? 'E' : '';
+    el.textContent = 'Next customer: ' + (ns + ew || 'HERE') + ' · ' + Math.round(Math.hypot(dr, dc)) + ' tiles';
+    if (t.mesh) {
+        t.mesh.visible = t.revealed || t.found || Math.hypot(dr, dc) <= 2.4;
+        if (t.mesh.visible && !t.found) {
+            t.mesh.material.emissive.setHex(0xfacc15);
+        }
+    }
+}
+
 function syncCursor() {
     const tile = terrainTiles[cursorR * cols + cursorC];
     if (tile && cursorMesh) {
-        cursorMesh.position.set(tile.position.x, tile.position.y + 0.3, tile.position.z);
+        cursorMesh.userData.tx = tile.position.x;
+        cursorMesh.userData.ty = tile.position.y + 0.3;
+        cursorMesh.userData.tz = tile.position.z;
+        if (cursorMesh.userData.tx0 == null) {
+            cursorMesh.position.set(cursorMesh.userData.tx, cursorMesh.userData.ty, cursorMesh.userData.tz);
+        }
     }
+    updateWaypoint();
 }
 
 function clearSectorTargets() {
@@ -503,6 +552,11 @@ function animate() {
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = performance.now() * 0.001;
+    if (cursorMesh && cursorMesh.userData.tx != null) {
+        cursorMesh.position.x += (cursorMesh.userData.tx - cursorMesh.position.x) * Math.min(1, dt * 14);
+        cursorMesh.position.y += (cursorMesh.userData.ty - cursorMesh.position.y) * Math.min(1, dt * 14);
+        cursorMesh.position.z += (cursorMesh.userData.tz - cursorMesh.position.z) * Math.min(1, dt * 14);
+    }
 
     if (gameActive) {
         if (sectorTransitionTimer > 0) {

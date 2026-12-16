@@ -344,6 +344,17 @@ body.madi-touch-active #pmm-music-toasts {
     }
 }
 
+.touch-control-cue { display: none; }
+.desktop-control-cue { display: block; }
+@media (pointer: coarse) {
+    .desktop-control-cue { display: none; }
+    .touch-control-cue { display: block; }
+    .TEMPLATE-4weird-game-frame { padding-bottom: 0; }
+    body.madi-touch-active #TEMPLATE-4weird-gameCanvas {
+        height: calc(100% - 8px) !important;
+    }
+}
+
 @media (max-height: 460px) {
     body.madi-touch-active .mountain-feed,
     .mountain-feed {

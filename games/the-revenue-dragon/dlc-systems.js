@@ -320,7 +320,7 @@
 
   var guideEl = null;
   var GUIDE_HTML = [
-    '<b>1 · Move & shoot</b> — A/D or arrows to strafe, Space (hold) to fire. Shift/Tab toggles Tight/Wide formation.',
+    '<b>1 · Move & shoot</b> — drag the stick or A/D to strafe, hold Fire to shoot. Form toggles Tight/Wide formation.',
     '<b>2 · Zones</b> — the run moves from open Crater Exterior & Ash Ridge into enclosed Magma Tubes and the Heart Chamber.',
     '<b>3 · Lava hazards</b> — pools, lane seams, and yellow-telegraphed rising surges burn on contact. Strafe clear.',
     '<b>4 · Orbs & breath</b> — Triple/Shield/Mega orbs; yellow floor lanes telegraph Flame Breath.',
@@ -385,7 +385,9 @@
         maxWidth: isShortLandscape ? 'min(420px, calc(100% - 260px))' : 'min(480px, 90%)',
         textAlign: 'center'
       });
-      bar.textContent = '👋 New slayer? Move with the Stick or A/D, hold Fire or Space, toggle Form, grab orbs, and dodge yellow breath lanes.';
+      bar.textContent = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+        ? '👋 New slayer? Drag the stick, hold Fire, tap Form, grab orbs, and dodge yellow breath lanes.'
+        : '👋 New slayer? Move with A/D, hold Space, toggle Form, grab orbs, and dodge yellow breath lanes.';
       const ok = document.createElement('button');
       ok.type = 'button'; ok.textContent = 'Got it';
       ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #f97316;background:#9a3412;color:#fff7ed;cursor:pointer;font:600 12px system-ui';

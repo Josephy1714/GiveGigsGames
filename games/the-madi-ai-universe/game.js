@@ -343,8 +343,9 @@ function init() {
     camera.lookAt(0, 0.2, 0);
 
     const canvas = document.getElementById('TEMPLATE-4weird-gameCanvas');
-    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 640;
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: !isMobile });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.2 : 2));
     clock = new THREE.Clock();
     tmpVecA = new THREE.Vector3();
     tmpVecB = new THREE.Vector3();
@@ -415,6 +416,8 @@ function init() {
     onWindowResize();
     updateHUD();
     refreshStartTip();
+    const loadStatus = document.getElementById('madiu-load-status');
+    if (loadStatus) loadStatus.classList.add('is-done');
     animate();
 
     // Headless/test harness autostart: ?autostart=1 begins a run immediately.

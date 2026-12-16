@@ -46,7 +46,9 @@ function injectTouchCSS() {
     top: max(8px, env(safe-area-inset-top)); bottom: auto;
     max-height: calc(100dvh - 232px); overflow-y: auto;
   }
-  .sj-mini-btn { padding: 7px 11px; border-radius: 999px; border: 1px solid rgba(56,189,248,.55); background: rgba(10,5,25,.72); color: #e0f2fe; font-weight: 700; font-size: 10px; letter-spacing: 0.8px; backdrop-filter: blur(8px); }
+  .sj-mini-btn { min-width: 44px; min-height: 44px; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(56,189,248,.55); background: rgba(10,5,25,.72); color: #e0f2fe; font-weight: 700; font-size: 11px; letter-spacing: 0.8px; backdrop-filter: blur(8px); }
+  body.is-docked #sj-stick-zone, body.is-docked #sj-ordnance { opacity: 0.35; pointer-events: none; }
+  body:not(.is-docked) #sj-stick-zone, body:not(.is-docked) #sj-ordnance { opacity: 1; pointer-events: auto; }
   .sj-btn { width: 64px; height: 64px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); color: #fff; font-weight: 800; font-size: 11px; letter-spacing: 1px; background: rgba(10,5,25,.6); backdrop-filter: blur(8px); }
   .sj-btn:active, .sj-btn.sj-held { transform: scale(.93); filter: brightness(1.35); }
   #sj-btn-fire { width: 84px; height: 84px; font-size: 13px; border-color: rgba(239,68,68,.7); background: radial-gradient(circle at 35% 30%, rgba(239,68,68,.85), rgba(120,20,20,.8)); box-shadow: 0 0 18px rgba(239,68,68,.5); }
@@ -151,6 +153,12 @@ export class MobileControls {
     mapBtn.textContent = '🗺️ MAP';
     const landBtn = mk('button', 'sj-btn-land', 'sj-mini-btn', util);
     landBtn.innerHTML = '<span class="flight-label">🪐 LAND/DOCK</span><span class="surface-label">🚀 TAKE OFF</span>';
+    const lockBtn = mk('button', 'sj-btn-lock', 'sj-mini-btn', util);
+    lockBtn.textContent = 'LOCK';
+    lockBtn.addEventListener('click', () => {
+      const core = window.spaceGameCore || window.game?.core;
+      core?.cycleTarget?.();
+    });
     const motionBtn = mk('button', 'sj-motion-btn', 'sj-mini-btn', util);
     motionBtn.textContent = '📱 TILT';
     const recenterBtn = mk('button', 'sj-recenter-btn', 'sj-mini-btn', util);

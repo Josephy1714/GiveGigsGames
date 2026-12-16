@@ -464,10 +464,18 @@
     margin-top: 2px;
 }
 
+.touch-control-cue { display: none; }
+.desktop-control-cue { display: block; }
+@media (pointer: coarse) {
+    .desktop-control-cue { display: none; }
+    .touch-control-cue { display: block; }
+}
+
 .cave-tutorial-banner {
     position: absolute;
     left: 50%;
-    top: 58px;
+    top: auto;
+    bottom: 118px;
     transform: translateX(-50%);
     z-index: 24;
     display: flex;
@@ -661,7 +669,8 @@
 /* Narrow mobile portrait */
 @media (max-width: 560px) {
     .cave-tutorial-banner {
-        top: 82px;
+        top: auto;
+        bottom: 126px;
     }
 }
 
@@ -713,7 +722,8 @@
     }
 
     .cave-tutorial-banner {
-        top: 72px;
+        top: auto;
+        bottom: 92px;
     }
 
     .TEMPLATE-4weird-overlay-content {

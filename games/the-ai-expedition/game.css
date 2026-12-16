@@ -166,3 +166,62 @@
 .TEMPLATE-4weird-game-frame.is-fullscreen .hud-item { font-size:1.05rem !important; }
 /* Title keyart backdrop under a dark gradient so the card stays readable. */
 #TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}
+
+.touch-control-cue { display: none; }
+.desktop-control-cue { display: block; }
+@media (pointer: coarse) {
+    .desktop-control-cue { display: none; }
+    .touch-control-cue { display: block; }
+}
+@media (max-width: 640px), (orientation: portrait) {
+    .expedition-hud {
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        gap: 4px 6px;
+        max-height: none;
+        overflow: visible;
+    }
+    .hud-item {
+        padding: 4px 7px;
+        font-size: 0.68rem;
+    }
+    #aiex-dlc-panel {
+        top: 86px !important;
+        left: 8px !important;
+        right: 8px !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 4px !important;
+    }
+    #aiex-dlc-panel button {
+        min-height: 32px !important;
+        padding: 4px 8px !important;
+        font-size: 11px !important;
+    }
+    #aiex-dlc-panel div {
+        text-align: left !important;
+        flex: 1 1 140px;
+    }
+    #aiex-music-panel {
+        top: auto !important;
+        bottom: 196px !important;
+        left: 8px !important;
+        max-width: min(168px, 44%) !important;
+    }
+    #aiex-music-rogue,
+    #aiex-music-state {
+        display: none;
+    }
+    .expedition-banner {
+        bottom: 248px;
+        left: 8px;
+        right: 8px;
+        padding: 6px 8px;
+    }
+    #aiex-tutorial-bar {
+        bottom: 188px !important;
+        max-width: min(340px, 88%) !important;
+    }
+}

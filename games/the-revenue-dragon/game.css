@@ -537,3 +537,43 @@ body.TEMPLATE-4weird-game-page #madi-btn-act {
 .TEMPLATE-4weird-game-frame.is-fullscreen .hud-item { font-size:1.05rem !important; }
 /* Title keyart backdrop under a dark gradient so the card stays readable. */
 #TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}
+
+.touch-control-cue { display: none; }
+.desktop-control-cue { display: block; }
+.dragon-reticle {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    border: 2px solid rgba(253, 224, 71, 0.9);
+    border-radius: 50%;
+    box-shadow: 0 0 12px rgba(250, 204, 21, 0.7);
+    pointer-events: none;
+    z-index: 12;
+}
+.dragon-reticle::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 50%;
+    background: #fde047;
+}
+
+@media (pointer: coarse) {
+    .desktop-control-cue { display: none; }
+    .touch-control-cue { display: block; }
+}
+
+@media (max-width: 640px), (orientation: portrait) {
+    .dragon-top-stack { top: max(6px, env(safe-area-inset-top)); gap: 3px; }
+    .hud-zone-tag, .hud-best { display: none; }
+    .hud-chip { padding: 3px 7px; font-size: 0.68rem; }
+    .dragon-feed { font-size: 0.68rem; padding: 4px 8px; }
+    .dragon-reticle { top: 38%; }
+}

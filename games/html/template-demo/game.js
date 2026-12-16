@@ -9,7 +9,15 @@
     
     // ===== SETUP =====
     const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas && canvas.getContext('2d');
+    function showLoadError() {
+        const box = document.getElementById('template-load-error');
+        if (box) box.classList.remove('hidden');
+    }
+    if (!canvas || !ctx) {
+        showLoadError();
+        return;
+    }
     const background = document.createElement('canvas');
     const backgroundCtx = background.getContext('2d');
     const glows = new Map();
@@ -24,9 +32,16 @@
     };
     
     // ===== PLAYER =====
+    function worldSize() {
+        return {
+            w: Math.max(320, canvas.clientWidth || window.innerWidth || 360),
+            h: Math.max(480, canvas.clientHeight || window.innerHeight || 640)
+        };
+    }
+
     const player = {
-        x: 400,
-        y: 300,
+        x: 180,
+        y: 360,
         radius: 20,
         color: '#8b5cf6',
         speed: 200,
@@ -94,17 +109,18 @@
     // ===== RESIZE =====
     function resizeCanvas() {
         const rect = canvas.parentElement.getBoundingClientRect();
-        const dpr = window.devicePixelRatio || 1;
-        
-        const width = Math.floor(rect.width * dpr);
-        const height = Math.floor(rect.height * dpr);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = Math.max(320, Math.floor(rect.width) || window.innerWidth || 360);
+        const cssH = Math.max(480, Math.floor(rect.height) || window.innerHeight || 640);
+        const width = Math.floor(cssW * dpr);
+        const height = Math.floor(cssH * dpr);
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
-        canvas.style.width = rect.width + 'px';
-        canvas.style.height = rect.height + 'px';
+        canvas.style.width = cssW + 'px';
+        canvas.style.height = cssH + 'px';
         
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        if (background.width !== Math.ceil(800 * dpr) || background.height !== Math.ceil(600 * dpr) || backgroundRatio !== dpr) {
+        if (background.width !== Math.ceil(cssW * dpr) || background.height !== Math.ceil(cssH * dpr) || backgroundRatio !== dpr) {
             prepareBackground(dpr);
         }
         if (state.isPlaying && state.isPaused) render();
@@ -147,8 +163,8 @@
         // Touch - relative movement
         if (touch.active) {
             const rect = canvas.getBoundingClientRect();
-            const scaleX = 800 / rect.width;
-            const scaleY = 600 / rect.height;
+            const scaleX = worldSize().w / rect.width;
+            const scaleY = worldSize().h / rect.height;
             dx = (touch.x - touch.startX) * scaleX * 0.01;
             dy = (touch.y - touch.startY) * scaleY * 0.01;
         }
@@ -166,8 +182,9 @@
         
         // Boundaries
         const margin = player.radius;
-        player.x = Math.max(margin, Math.min(800 - margin, player.x));
-        player.y = Math.max(margin, Math.min(600 - margin, player.y));
+        const world = worldSize();
+        player.x = Math.max(margin, Math.min(world.w - margin, player.x));
+        player.y = Math.max(margin, Math.min(world.h - margin, player.y));
         
         // Score for staying alive
         if (state.frames % (window.gameDebug?.godMode ? 1 : 60) === 0) {
@@ -177,24 +194,25 @@
     
     function prepareBackground(dpr) {
         backgroundRatio = dpr;
-        background.width = Math.ceil(800 * dpr);
-        background.height = Math.ceil(600 * dpr);
+        const world = worldSize();
+        background.width = Math.ceil(world.w * dpr);
+        background.height = Math.ceil(world.h * dpr);
         const layer = backgroundCtx;
         layer.setTransform(dpr, 0, 0, dpr, 0, 0);
         layer.fillStyle = '#1a1a25';
-        layer.fillRect(0, 0, 800, 600);
+        layer.fillRect(0, 0, world.w, world.h);
         layer.strokeStyle = 'rgba(139, 92, 246, 0.1)';
         layer.lineWidth = 1;
-        for (let x = 0; x <= 800; x += 50) {
+        for (let x = 0; x <= world.w; x += 50) {
             layer.beginPath();
             layer.moveTo(x, 0);
-            layer.lineTo(x, 600);
+            layer.lineTo(x, world.h);
             layer.stroke();
         }
-        for (let y = 0; y <= 600; y += 50) {
+        for (let y = 0; y <= world.h; y += 50) {
             layer.beginPath();
             layer.moveTo(0, y);
-            layer.lineTo(800, y);
+            layer.lineTo(world.w, y);
             layer.stroke();
         }
         glows.clear();
@@ -220,7 +238,8 @@
 
     function render() {
         const radius = player.radius * 2;
-        ctx.drawImage(background, 0, 0, 800, 600);
+        const world = worldSize();
+        ctx.drawImage(background, 0, 0, world.w, world.h);
         ctx.drawImage(playerGlow(), player.x - radius, player.y - radius, radius * 2, radius * 2);
 
         // Player
@@ -267,8 +286,9 @@
         state.isPaused = false;
         state.score = 0;
         state.frames = 0;
-        player.x = 400;
-        player.y = 300;
+        const world = worldSize();
+        player.x = world.w / 2;
+        player.y = world.h / 2;
         player.color = colors[0];
         colorIndex = 0;
         
@@ -317,6 +337,18 @@
     // ===== INIT =====
     document.getElementById('high-score').textContent = state.highScore;
     resizeCanvas();
+    document.getElementById('btn-color')?.addEventListener('click', () => {
+        if (state.isPlaying && !state.isPaused) {
+            colorIndex = (colorIndex + 1) % colors.length;
+            player.color = colors[colorIndex];
+            state.score += 10;
+        }
+    });
+    document.getElementById('btn-pause')?.addEventListener('click', () => {
+        if (state.isPlaying) togglePause();
+    });
+    document.getElementById('template-retry-btn')?.addEventListener('click', () => location.reload());
+    window.dispatchEvent(new CustomEvent('givegigsgames:game-ready'));
     
     console.log('[Template Demo] 4weird Games - Initialized');
 

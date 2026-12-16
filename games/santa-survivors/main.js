@@ -257,7 +257,9 @@ function startRun() {
     lastFunnelAnnounce = -1;
     el.classLabel.textContent = classDef.name;
     vfx.banner?.(`${classDef.name.toUpperCase()} SAVES THE EVE!`);
-    vfx.toast('Open plaza — WASD to move, mouse to look');
+    vfx.toast(matchMedia('(pointer: coarse)').matches
+      ? 'Move with the stick. Weapons fire on their own. Red pips = enemies.'
+      : 'Open plaza — WASD to move, mouse to look. Attacks fire automatically.');
     vfx.confetti?.(movement.state.pos);
     show('play');
   } catch (err) {

@@ -70,6 +70,14 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             </div>
 
             <div class="scanner-feed" id="scanner-feed">Orange = Adjacent · Teal = Warm · Slate = Cold · Captures grant +3 Scans!</div>
+            <div class="scanner-waypoint" id="scanner-waypoint" aria-live="polite">Next customer: scan nearby tiles</div>
+            <div class="scanner-pad" id="scanner-pad" aria-label="Move scan cursor">
+                <button type="button" data-move="up" aria-label="Move up">▲</button>
+                <button type="button" data-move="left" aria-label="Move left">◀</button>
+                <button type="button" data-move="scan" aria-label="Scan tile">SCAN</button>
+                <button type="button" data-move="right" aria-label="Move right">▶</button>
+                <button type="button" data-move="down" aria-label="Move down">▼</button>
+            </div>
 
             <div class="TEMPLATE-4weird-game-overlay" id="TEMPLATE-4weird-start-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
@@ -79,7 +87,8 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                         <span class="btn-emoji">🎮</span> Start Scan
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Controls:</strong> Click / Tap terrain tiles, or move cursor with <strong>WASD/Arrows</strong> and scan with <strong>Space/Enter</strong>.</p>
+                        <p class="desktop-control-cue"><strong>Controls:</strong> Click tiles, or move with WASD/Arrows and scan with Space/Enter.</p>
+                        <p class="touch-control-cue"><strong>Touch:</strong> Tap a tile to scan. Use the pad to move the cursor. The waypoint points at the nearest unfound customer.</p>
                     </div>
                 </div>
             </div>

@@ -15,11 +15,11 @@
     const INTRO_DURATION = 1.15;
     const BASE_SPEED = 0.195;
     const MAX_SPEED = 0.45;
-    const GRAVITY = -0.0142;
-    const JUMP_VY = 0.275;
-    const DOUBLE_JUMP_VY = 0.245;
-    const COYOTE_MS = 110;
-    const JUMP_BUFFER_MS = 130;
+    const GRAVITY = -0.0154;
+    const JUMP_VY = 0.292;
+    const DOUBLE_JUMP_VY = 0.258;
+    const COYOTE_MS = 140;
+    const JUMP_BUFFER_MS = 160;
     const VAR_JUMP_CUT = 0.42;
 
     let scene, camera, renderer, canvas;
@@ -307,7 +307,7 @@
             mushStemGeo: new THREE.CylinderGeometry(0.05, 0.07, 0.28, 6),
             mushCapGeo: new THREE.SphereGeometry(0.16, 8, 6),
             mushStemMat: new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.7 }),
-            mushCapMat: new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.9, roughness: 0.35 }),
+            mushCapMat: new THREE.MeshStandardMaterial({ color: 0x166534, emissive: 0x14532d, emissiveIntensity: 0.25, roughness: 0.7 }),
             mushCapAltMat: new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.75, roughness: 0.4 }),
             rockGeo: new THREE.DodecahedronGeometry(0.35, 0),
             rockMat: new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 }),
@@ -320,7 +320,7 @@
             vineLeafGeo: new THREE.SphereGeometry(0.22, 7, 5),
             vineLeafMat: new THREE.MeshStandardMaterial({ color: 0x15803d, emissive: 0x14532d, emissiveIntensity: 0.25, roughness: 0.7 }),
             thornGeo: new THREE.OctahedronGeometry(0.14, 0),
-            thornMat: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.7 }),
+            thornMat: new THREE.MeshStandardMaterial({ color: 0xff3355, emissive: 0xff1744, emissiveIntensity: 1.15 }),
             sandBaseGeo: new THREE.CylinderGeometry(0.98, 1.12, 0.16, 20),
             sandMat: new THREE.MeshStandardMaterial({ color: 0xb45309, emissive: 0x78350f, emissiveIntensity: 0.45, roughness: 0.9 }),
             sandInnerGeo: new THREE.CylinderGeometry(0.62, 0.72, 0.08, 16),
@@ -337,9 +337,9 @@
             droneCloudMat: new THREE.MeshStandardMaterial({ color: 0xc4b5fd, emissive: 0x8b5cf6, emissiveIntensity: 0.35, transparent: true, opacity: 0.35, roughness: 0.4 }),
             // Collectibles
             coinGeo: new THREE.CylinderGeometry(0.38, 0.38, 0.1, 20),
-            coinMat: new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.75, metalness: 0.75, roughness: 0.22 }),
+            coinMat: new THREE.MeshStandardMaterial({ color: 0xfff176, emissive: 0xffd54f, emissiveIntensity: 1.15, metalness: 0.85, roughness: 0.16 }),
             coinRingGeo: new THREE.TorusGeometry(0.48, 0.04, 8, 20),
-            coinRingMat: new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.45 }),
+            coinRingMat: new THREE.MeshBasicMaterial({ color: 0xfff59d, transparent: true, opacity: 0.85 }),
             orbGeo: new THREE.OctahedronGeometry(0.4, 1),
             orbHaloGeo: new THREE.TorusGeometry(0.58, 0.05, 8, 22),
             orbMat: new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 1.05, roughness: 0.18, metalness: 0.35 }),
@@ -771,10 +771,11 @@
         camera = new THREE.PerspectiveCamera(54, w / h, 0.1, 120);
         applyCameraFraming(true);
 
-        renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        const isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 640;
+        renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: !isMobile, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 2));
         renderer.setSize(w, h, false);
-        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.enabled = !isMobile;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         if (renderer.outputEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
 
@@ -786,9 +787,9 @@
 
         dirLight = new THREE.DirectionalLight(ZONES[0].sun, 1.35);
         dirLight.position.set(6, 16, 8);
-        dirLight.castShadow = true;
-        dirLight.shadow.mapSize.width = 1024;
-        dirLight.shadow.mapSize.height = 1024;
+        dirLight.castShadow = renderer.shadowMap.enabled;
+        dirLight.shadow.mapSize.width = 512;
+        dirLight.shadow.mapSize.height = 512;
         dirLight.shadow.camera.near = 1;
         dirLight.shadow.camera.far = 55;
         dirLight.shadow.camera.left = -16;

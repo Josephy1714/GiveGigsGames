@@ -210,6 +210,10 @@
             .hud-actions { justify-content: flex-start; gap: 4px; }
             .hud-actions .btn { min-height: 36px; padding: 5px 8px; font-size: .7rem; letter-spacing: 0; }
         }
+        @media (pointer: coarse), (max-width: 560px) {
+            .hud-overlay { padding: 8px; }
+            #btn-open-starmap, #btn-open-tutorials, #btn-restart-sim, #btn-exit-fullscreen { display: none; }
+        }
 
         .logo {
             display: flex;

@@ -80,7 +80,8 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                         <span class="btn-emoji">🎮</span> Enter Temple
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Controls:</strong> <strong>WASD</strong> / <strong>Arrows</strong> to move · <strong>Shift / Space / E</strong> for Decipher Pulse · <strong>M</strong> toggles music · <strong>C</strong> Farsight Chart.</p>
+                        <p class="desktop-control-cue"><strong>Controls:</strong> WASD / Arrows to move · Shift / Space / E for Decipher Pulse · M music · C Farsight.</p>
+                        <p class="touch-control-cue"><strong>Touch:</strong> Use the D-pad to walk corridors. Tap PULSE to stun nearby Audit Golems for 2.6s. Collect every lead, then enter the emerald Exit Portal.</p>
                     </div>
                 </div>
             </div>
@@ -125,6 +126,13 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     </main>
 
     <script src="../madi-touch-rig.js"></script>
+    <style id="temple-touch-override">
+      @media (pointer: coarse) {
+        html body #mobile-controls,
+        html body #mobile-controls.madi-superseded { display: flex !important; }
+        html body #madi-rig { display: none !important; }
+      }
+    </style>
     <script src="game.js"></script>
     <script src="dlc-systems.js"></script>
     <script src="dlc-music.js"></script>

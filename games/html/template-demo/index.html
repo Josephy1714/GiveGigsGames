@@ -14,6 +14,14 @@
     <link data-optional-fonts="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./game.css">
     <link rel="stylesheet" href="game.css">
+<style id="fourweird-game-only">
+html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#070814!important}
+.hidden,.TEMPLATE-4weird-game-overlay.hidden{display:none!important}
+[id*="nav-placeholder"],[id*="footer-placeholder"],[id*="starfield"],[class*="game-header"],[class*="game-info-panel"],[class*="credits-section"],[class*="bio-section"],[class*="more-games"]{display:none!important}
+.TEMPLATE-4weird-game-main,.TEMPLATE-4weird-game-frame,#gameCanvas{width:100%!important;height:100%!important;max-width:none!important}
+.TEMPLATE-4weird-game-frame{position:relative!important}
+#gameCanvas{display:block!important}
+</style>
   <script>
     if ((location.protocol === "https:" || location.protocol === "http:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
       window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -46,6 +54,13 @@
     <main class="TEMPLATE-4weird-game-main">
         <div class="TEMPLATE-4weird-game-frame">
             <canvas id="gameCanvas"></canvas>
+            <div class="template-touch-controls" id="template-touch-controls" aria-label="Touch controls">
+                <button type="button" id="btn-color">Color</button>
+                <button type="button" id="btn-pause">Pause</button>
+            </div>
+            <div class="template-load-error hidden" id="template-load-error" role="alert">Demo failed to start. Tap Retry.
+                <button class="btn btn-primary" id="template-retry-btn" type="button">Retry</button>
+            </div>
             
             <div class="TEMPLATE-4weird-game-overlay" id="start-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
@@ -55,8 +70,8 @@
                         <span class="btn-emoji">🎮</span> Start Demo
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Controls:</strong> Arrow Keys/WASD to move, SPACE to change color, P to pause</p>
-                        <p><strong>Mobile:</strong> Touch and drag to move, tap to change color</p>
+                        <p class="desktop-control-cue"><strong>Controls:</strong> Arrow Keys/WASD to move, SPACE to change color, P to pause</p>
+                        <p class="touch-control-cue"><strong>Touch:</strong> Drag to move, tap the canvas or Color to change color, Pause to stop.</p>
                     </div>
                 </div>
             </div>
