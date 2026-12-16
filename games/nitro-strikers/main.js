@@ -566,34 +566,22 @@ const RESPAWN_SPOTS = [
       }
     }
 
-    // Crisp directional strike vector: prioritizes dodge/jump direction, surface normal, velocity & steer aim
+    // Direction-faithful strike vector: prioritizes car hit velocity/aim, dodge, and jump direction
     const carVelDir = car.speed > 1.5 ? car.vel.scale(1 / car.speed) : car.forward.clone();
-    const aimDir = car.forward.add(car.right.scale(car.lastSteer * 0.42)).normalize();
+    const aimDir = car.forward.add(car.right.scale(car.lastSteer * 0.35)).normalize();
 
     let strikeDir;
     if (car.dodgePowerTimer > 0 && car.dodgeDir.lengthSquared() > 0.1) {
-      strikeDir = car.dodgeDir.scale(0.68).add(surfNormal.scale(0.24)).add(carVelDir.scale(0.08));
+      strikeDir = car.dodgeDir.scale(0.78).add(surfNormal.scale(0.14)).add(carVelDir.scale(0.08));
     } else if (car.jumpDirTimer > 0 && car.lastJumpDir.lengthSquared() > 0.1) {
-      strikeDir = car.lastJumpDir.scale(0.42).add(surfNormal.scale(0.36)).add(carVelDir.scale(0.22));
+      strikeDir = car.lastJumpDir.scale(0.55).add(carVelDir.scale(0.27)).add(surfNormal.scale(0.18));
+    } else if (car.speed >= 2.0) {
+      strikeDir = carVelDir.scale(0.52).add(aimDir.scale(0.26)).add(surfNormal.scale(0.22));
     } else {
-      strikeDir = surfNormal.scale(0.46).add(carVelDir.scale(0.34)).add(aimDir.scale(0.20));
+      strikeDir = surfNormal.scale(0.65).add(aimDir.scale(0.35));
     }
     if (strikeDir.lengthSquared() < 1e-4) strikeDir.copyFrom(surfNormal);
     strikeDir.normalize();
-
-    const isRoofHit = obb.ly > obb.hy + BALL_RADIUS * 0.58 && Math.abs(obb.lx) < obb.hx * 0.95 && Math.abs(obb.lz) < obb.hz * 0.95;
-    if (car.grounded && !isRoofHit) {
-      const loftTarget = Math.max(0.08, Math.min(0.26, 0.10 + (car.speed / 46.5) * 0.10 + Math.max(0, ball.pos.y - BALL_RADIUS - 0.5) * 0.04));
-      strikeDir.y = Math.max(0.08, Math.min(0.26, strikeDir.y * 0.5 + loftTarget * 0.5));
-      strikeDir.normalize();
-    } else if (!isRoofHit && car.dodgePowerTimer > 0 && ball.pos.y < 4.5) {
-      strikeDir.y = Math.max(0.10, Math.min(0.32, strikeDir.y));
-      strikeDir.normalize();
-    } else if (isRoofHit) {
-      const minFlickY = car.dodgePowerTimer > 0 ? 0.55 : 0.38;
-      strikeDir.y = Math.max(minFlickY, Math.min(0.72, strikeDir.y + 0.18));
-      strikeDir.normalize();
-    }
 
     const curBallVel = ball.vel.clone();
     const havokCurVel = curBallVel.clone();
@@ -605,24 +593,42 @@ const RESPAWN_SPOTS = [
     const vTan = curBallVel.subtract(strikeDir.scale(vAlong));
     const rebound = vAlong < 0 ? -vAlong * 0.62 : vAlong * 0.82;
     const closingSpeed = Math.max(0, Vector3.Dot(car.vel, strikeDir) - Math.min(0, vAlong));
-    const flipBonus = car.dodgePowerTimer > 0 ? 1.38 : (car.jumpDirTimer > 0 ? 1.15 : 1.0);
+    const rawImpact = Math.max(0, closingSpeed) + car.speed * 0.30;
+    const impactRatio = Math.max(0, Math.min(1, rawImpact / 45));
+
+    const isRoofHit = obb.ly > obb.hy + BALL_RADIUS * 0.58 && Math.abs(obb.lx) < obb.hx * 0.95 && Math.abs(obb.lz) < obb.hz * 0.95;
+    if (car.grounded && !isRoofHit) {
+      const loftTarget = 0.04 + impactRatio * 0.18 + Math.max(0, ball.pos.y - BALL_RADIUS - 0.5) * 0.04;
+      strikeDir.y = Math.max(0.03, Math.min(0.25, strikeDir.y * 0.45 + loftTarget * 0.55));
+      strikeDir.normalize();
+    } else if (!isRoofHit && car.dodgePowerTimer > 0 && ball.pos.y < 4.5) {
+      strikeDir.y = Math.max(0.08, Math.min(0.30, strikeDir.y));
+      strikeDir.normalize();
+    } else if (isRoofHit) {
+      const minFlickY = car.dodgePowerTimer > 0 ? 0.52 : 0.36;
+      strikeDir.y = Math.max(minFlickY, Math.min(0.72, strikeDir.y + 0.18));
+      strikeDir.normalize();
+    }
+
+    const flipBonus = car.dodgePowerTimer > 0 ? 1.38 : (car.jumpDirTimer > 0 ? 1.14 : 1.0);
     const ramBonus = car.powerRamTimer > 0 ? 1.75 : 1.0;
     const chassisBonus = car.chassis === 'titan' ? 1.08 : car.chassis === 'razorback' ? 1.04 : 1.0;
-    const strikeSpeed = (10.5 + closingSpeed * 0.78 + car.speed * 0.24) * flipBonus * ramBonus * chassisBonus + rebound;
+    const strikeSpeed = (1.2 + rawImpact * 1.05) * flipBonus * ramBonus * chassisBonus + rebound;
 
-    const targetVel = strikeDir.scale(strikeSpeed).add(vTan.scale(0.20));
+    const targetVel = strikeDir.scale(strikeSpeed).add(vTan.scale(0.16));
     const tSpd = targetVel.length();
-    if (tSpd > 70) targetVel.scaleInPlace(70 / tSpd);
+    if (tSpd > 72) targetVel.scaleInPlace(72 / tSpd);
 
-    // Apply via Havok impulse + cut spin + Newton's 3rd law chassis recoil
+    // Apply via Havok impulse + impact-scaled cut spin + Newton's 3rd law chassis recoil
     const deltaBallVel = targetVel.subtract(havokCurVel);
     if (ball.aggregate?.body) {
       applyBodyImpulse(ball.aggregate.body, deltaBallVel.scale(ball.mass), usePt);
     }
 
-    const cutSpin = Vector3.Cross(strikeDir, car.vel.subtract(curBallVel)).scale(0.45);
-    const sideSlice = Vector3.Up().scale((-obb.lx / (obb.hx || 1)) * car.speed * 0.32);
-    const flipSpin = car.dodgePowerTimer > 0 ? car.flipSpinAxis.scale(6.0) : Vector3.Zero();
+    const spinScale = 0.35 + impactRatio * 0.75;
+    const cutSpin = Vector3.Cross(strikeDir, car.vel.subtract(curBallVel)).scale(0.45 * spinScale);
+    const sideSlice = Vector3.Up().scale((-obb.lx / (obb.hx || 1)) * car.speed * 0.32 * spinScale);
+    const flipSpin = car.dodgePowerTimer > 0 ? car.flipSpinAxis.scale(6.0 * spinScale) : Vector3.Zero();
     const spinVec = cutSpin.add(sideSlice).add(flipSpin);
     const spLen = spinVec.length();
     if (spLen > 28) spinVec.scaleInPlace(28 / spLen);

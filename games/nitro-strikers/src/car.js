@@ -645,14 +645,31 @@ export function createCar(scene, physics, opts) {
       const deltaVel = new Vector3(0, 0, 0);
       let nextAngVel = this.angVel.clone();
 
-      // Sample parametric curved stadium surface
-      const surf = sampleStadiumSurface(this.pos);
+      // Multi-point parametric stadium surface sampling (anticipates curved wall fillets)
+      const forwardSpeed = Vector3.Dot(this.vel, this.forward);
+      const surfC = sampleStadiumSurface(this.pos);
+      const surfF = sampleStadiumSurface(this.pos.add(this.forward.scale(spec.bodyL * 0.36)));
+      const surfR = sampleStadiumSurface(this.pos.subtract(this.forward.scale(spec.bodyL * 0.36)));
+      const wasGrounded = this.grounded;
+      const stickDist = wheelBottom + (wasGrounded ? 0.56 : 0.44);
+      let smoothNormal = surfC.normal.clone();
+      if (wasGrounded || surfC.dist <= stickDist + 0.35) {
+        const wF = forwardSpeed >= -0.5 ? 0.45 : 0.20;
+        const wC = 0.35;
+        const wR = forwardSpeed >= -0.5 ? 0.20 : 0.45;
+        const nF = surfF.inGoal ? surfC.normal : surfF.normal;
+        const nR = surfR.inGoal ? surfC.normal : surfR.normal;
+        smoothNormal = nF.scale(wF).add(surfC.normal.scale(wC)).add(nR.scale(wR)).normalize();
+      }
+      const surf = {
+        dist: Math.min(surfC.dist, (surfF.dist + surfR.dist) * 0.5),
+        normal: smoothNormal,
+        inGoal: surfC.inGoal,
+      };
       const upDotNorm = Vector3.Dot(this.up, surf.normal);
       const speedAlongNorm = Vector3.Dot(this.vel, surf.normal);
 
       // Ground / Wall / Ceiling adhesion check
-      const wasGrounded = this.grounded;
-      const stickDist = wheelBottom + (wasGrounded ? 0.56 : 0.44);
       const minUpDot = wasGrounded ? 0.22 : 0.30;
       const curSpeed = this.vel.length();
       const wallHold = surf.normal.y >= 0.35 || curSpeed > 5.0 || boostInput || Math.abs(throttle) > 0.25;
@@ -704,22 +721,34 @@ export function createCar(scene, physics, opts) {
         this.flipSpinTimer = 0;
         this.jumpHoldTimer = 0;
 
+        // Tangent forward & smooth centripetal curve redirection on ramps/walls
+        const projFwd = this.forward.subtract(surf.normal.scale(Vector3.Dot(this.forward, surf.normal)));
+        const hasProjFwd = projFwd.lengthSquared() > 1e-4;
+        if (hasProjFwd) projFwd.normalize();
+        else projFwd.copyFrom(this.forwardXZ);
+
+        if (surf.normal.y < 0.96 && speedAlongNorm < -0.25) {
+          const cancelAmt = -speedAlongNorm * 0.85;
+          deltaVel.addInPlace(surf.normal.scale(cancelAmt));
+          const fwdDirSign = forwardSpeed >= -0.45 ? 1 : -1;
+          deltaVel.addInPlace(projFwd.scale(fwdDirSign * cancelAmt * 0.70));
+        }
+
         // Grounded 4-wheel spring-damper suspension along surface normal
         const err = wheelBottom - surf.dist;
         const gComp = Math.max(0, 19.5 * surf.normal.y);
-        const forwardSpeed = Vector3.Dot(this.vel, this.forward);
         const absFwd = Math.abs(forwardSpeed);
         const wallStick = (!input.jumpPressed && surf.normal.y < 0.90 && (absFwd > 4.0 || boostInput)) ? -20.0 : 0;
-        const aSusp = clamp(140 * err - 24 * speedAlongNorm + gComp + wallStick, -48, 68);
+        const aSusp = clamp(140 * err - 24 * speedAlongNorm + gComp + wallStick, -55, 110);
         deltaVel.addInPlace(surf.normal.scale(aSusp * dt));
 
         // Drive surface alignment & steering through Havok angular velocity
         let desiredAngVel = Vector3.Zero();
-        const projFwd = this.forward.subtract(surf.normal.scale(Vector3.Dot(this.forward, surf.normal)));
-        if (projFwd.lengthSquared() > 1e-4) {
-          projFwd.normalize();
+        if (hasProjFwd) {
           const targetQuat = quatFromForwardUp(projFwd, surf.normal);
-          desiredAngVel.addInPlace(computeAlignOmega(this.quat, targetQuat, 16, 14));
+          const alignGain = surf.normal.y < 0.95 ? 22 : 16;
+          const alignMax = surf.normal.y < 0.95 ? 18 : 14;
+          desiredAngVel.addInPlace(computeAlignOmega(this.quat, targetQuat, alignGain, alignMax));
           if (!aggregate?.body) {
             this.quat = Quaternion.Slerp(this.quat, targetQuat, Math.min(1, dt * 18));
             this.updateBasis();
