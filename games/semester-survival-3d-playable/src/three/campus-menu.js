@@ -33,9 +33,11 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const fill=new THREE.DirectionalLight(0xc5d9e5,.65);fill.position.set(22,12,-18);scene.add(fill);
  const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
  let campusRoot=null,jayRig=null,raf=0,disposed=false,elapsed=0,last=0,showcaseEpoch=null,openingStart=null,openingResolve=null;
- const progress=(event,label)=>{if(event?.total)onProgress(Math.round(event.loaded/event.total*100),label);else onProgress(null,label);};
+ const progress=(event,label)=>{if(event?.total)onProgress(Math.round(5+(event.loaded/event.total)*53),label);else onProgress(null,label);};
+ onProgress(5,"campus");
  const gltf=await new Promise((resolve,reject)=>loader.load(CAMPUS_URL,resolve,e=>progress(e,"campus"),reject));
  if(disposed)throw new Error("Campus menu was disposed while loading.");
+ onProgress(62,"campusReady");
  campusRoot=gltf.scene;
  campusRoot.name="SemesterSurvival_University_Campus";
  const campusMeshes=[];
@@ -135,7 +137,9 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  if(!finalCameraPosition)finalCameraPosition=new THREE.Vector3(heroSpot.x,campusBounds.max.y+3,heroSpot.z+9);
  let openingComplete=false;
  const campusSign=null;
+ onProgress(72,"jay");
  jayRig=await loadJayCharacter({url:JAY_URL,scene,targetHeight:1.83,strictClips:false});
+ onProgress(86,"renderer");
  jayRig.root.position.set(heroSpot.x,heroSpot.y+.025,heroSpot.z);jayRig.root.rotation.set(0,0,0);jayRig.play("idle",{fadeSeconds:.35});mount.dataset.jayFaceRig=JSON.stringify(jayRig.faceRig);mount.dataset.jayExpressions=jayRig.availableExpressions.join(",");
  jayRig.setExpression("happy");
  mount.dataset.jayFaceRig=JSON.stringify(jayRig.faceRig);
