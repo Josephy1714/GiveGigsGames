@@ -39,7 +39,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .ghost:hover{background:#ffffff12}
 .micro{margin-top:34px;color:#b7b4a6;font-size:8px;letter-spacing:.17em}
 .micro b{color:var(--ss-brass)}
-.hero-art{height:min(70svh,650px);min-height:430px;position:relative;overflow:hidden;border:0;border-radius:0;background:#25352b url("assets/title-keyart.jpg") center 48%/cover no-repeat;box-shadow:18px 18px 0 #29382d;isolation:isolate}
+.hero-art{height:min(70svh,650px);min-height:430px;position:relative;overflow:hidden;border:0;border-radius:0;background:#25352b url("assets/title-keyart.webp") center 48%/cover no-repeat;box-shadow:18px 18px 0 #29382d;isolation:isolate}
 .hero-art:before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,#101713a8 0%,transparent 48%),linear-gradient(0deg,#101713b8 0%,transparent 46%),linear-gradient(135deg,#b96b4630,transparent 58%)}
 .hero-art:after{content:"";position:absolute;inset:14px;z-index:3;border:1px solid #f0eadc52;pointer-events:none}
 .hero-art .sun,.hero-art .building,.hero-art .ground,.hero-art .path,.hero-art .tree{display:none}
