@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { loadJayCharacter } from "./jay-character.js";
 
@@ -32,10 +33,18 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const key=new THREE.DirectionalLight(0xffdfb2,2.35);key.position.set(-24,34,18);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-42;key.shadow.camera.right=42;key.shadow.camera.top=42;key.shadow.camera.bottom=-42;key.shadow.bias=-.0003;scene.add(key);
  const fill=new THREE.DirectionalLight(0xc5d9e5,.65);fill.position.set(22,12,-18);scene.add(fill);
  const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
+ // The optimized campus GLB uses Draco-compressed geometry. Configure the
+ // decoder before the first load; the decoder files are shipped locally.
+ const dracoLoader=new DRACOLoader();
+ dracoLoader.setDecoderPath(new URL("../../assets/draco/",import.meta.url).href);
+ loader.setDRACOLoader(dracoLoader);
  let campusRoot=null,jayRig=null,raf=0,disposed=false,elapsed=0,last=0,showcaseEpoch=null,openingStart=null,openingResolve=null;
  const progress=(event,label)=>{if(event?.total)onProgress(Math.round(5+(event.loaded/event.total)*53),label);else onProgress(null,label);};
  onProgress(5,"campus");
- const gltf=await new Promise((resolve,reject)=>loader.load(CAMPUS_URL,resolve,e=>progress(e,"campus"),reject));
+ let gltf;
+ try{gltf=await new Promise((resolve,reject)=>loader.load(CAMPUS_URL,resolve,e=>progress(e,"campus"),reject));}
+ catch(error){dracoLoader.dispose();throw error;}
+ dracoLoader.dispose();
  if(disposed)throw new Error("Campus menu was disposed while loading.");
  onProgress(62,"campusReady");
  campusRoot=gltf.scene;
