@@ -169,9 +169,15 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
    const sx=campusBounds.max.x-campusBounds.min.x,sz=campusBounds.max.z-campusBounds.min.z,sy=campusBounds.max.y-campusBounds.min.y;
    const roof=campusBounds.max.y+Math.max(7,sy*.08),front=campusBounds.max.z+Math.max(12,sz*.24);
    const heroX=heroSpot.x,heroY=heroSpot.y,centerZ=campusBounds.getCenter(new THREE.Vector3()).z;
+   // Restore the original wide campus fly-through: the opening shots look
+   // across the campus first, then descend and converge on Jay at the fountain.
+   // Keeping the first two targets on the campus centre prevents the intro from
+   // reading as a continuous zoom directly into the character.
+   const campusCenterX=(campusBounds.min.x+campusBounds.max.x)/2;
+   const campusCenterY=(campusBounds.min.y+campusBounds.max.y)/2;
    const shots=[
-    {t:0,p:[heroX,roof+5,front],a:[heroX,heroY+1,heroSpot.z]},
-    {t:2.35,p:[campusBounds.min.x-Math.max(8,sx*.16),roof+2,campusBounds.max.z+sz*.08],a:[0,heroY+1,centerZ]},
+    {t:0,p:[campusCenterX,roof+Math.max(8,sy*.18),front+Math.max(12,sz*.16)],a:[campusCenterX,campusCenterY,centerZ]},
+    {t:2.35,p:[campusBounds.min.x-Math.max(12,sx*.2),roof+Math.max(4,sy*.1),campusBounds.max.z+sz*.08],a:[campusCenterX,campusCenterY,centerZ]},
     {t:4.75,p:[heroX+sx*.12,roof+1,heroSpot.z+Math.max(9,sz*.14)],a:[heroX,heroY+1,heroSpot.z]},
     {t:7.15,p:finalCameraPosition.toArray(),a:heroLookTarget.toArray()}
    ];
@@ -180,8 +186,6 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
    camera.position.set(...from.p).lerp(new THREE.Vector3(...to.p),ease);
    const target=new THREE.Vector3(...from.a).lerp(new THREE.Vector3(...to.a),ease);
    camera.lookAt(target);
-   campusRaycaster.set(target,camera.position.clone().sub(target).normalize());campusRaycaster.far=target.distanceTo(camera.position);
-   if(campusRaycaster.intersectObjects(campusMeshes,false).length){camera.position.y=Math.max(camera.position.y,campusBounds.max.y+2.5);camera.lookAt(target);}
    if(t>=7.15){
     openingStart=null;openingComplete=true;
     camera.position.copy(finalCameraPosition);camera.lookAt(heroLookTarget);
