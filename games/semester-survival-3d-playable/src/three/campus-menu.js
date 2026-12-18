@@ -166,16 +166,17 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   jayRig.update(dt);
   if(openingStart!==null){
    const t=Math.max(0,(now-openingStart)/1000);
-   // Restore the original four-shot campus fly-through from commit
-   // b59283e2250a798b3a89e726eb9ce27bc57d909b. Keep the later
-   // fountain-ground hero placement and clear final camera endpoint.
    const sx=campusBounds.max.x-campusBounds.min.x,sz=campusBounds.max.z-campusBounds.min.z,sy=campusBounds.max.y-campusBounds.min.y;
-   const farZ=Math.max(22,sz*.46),highY=Math.max(9,sy*.34);
-   const heroX=heroSpot.x,heroY=heroSpot.y;
+   const roof=campusBounds.max.y+Math.max(7,sy*.08),front=campusBounds.max.z+Math.max(12,sz*.24);
+   const heroX=heroSpot.x,heroY=heroSpot.y,centerZ=campusBounds.getCenter(new THREE.Vector3()).z;
+   // Restore the proven wide campus fly-through from commit 5b339eb:
+   // two establishing shots across the campus, then a descent toward Jay.
+   const campusCenterX=(campusBounds.min.x+campusBounds.max.x)/2;
+   const campusCenterY=(campusBounds.min.y+campusBounds.max.y)/2;
    const shots=[
-    {t:0,p:[0,highY,farZ],a:[0,Math.max(2,sy*.10),0]},
-    {t:2.35,p:[-farZ*.34,highY*.70,farZ*.68],a:[0,Math.max(2,sy*.13),0]},
-    {t:4.75,p:[farZ*.16,Math.max(4,highY*.38),12],a:[heroX,heroY+1.02,heroSpot.z]},
+    {t:0,p:[campusCenterX,roof+Math.max(8,sy*.18),front+Math.max(12,sz*.16)],a:[campusCenterX,campusCenterY,centerZ]},
+    {t:2.35,p:[campusBounds.min.x-Math.max(12,sx*.2),roof+Math.max(4,sy*.1),campusBounds.max.z+sz*.08],a:[campusCenterX,campusCenterY,centerZ]},
+    {t:4.75,p:[heroX+sx*.12,roof+1,heroSpot.z+Math.max(9,sz*.14)],a:[heroX,heroY+1,heroSpot.z]},
     {t:7.15,p:finalCameraPosition.toArray(),a:heroLookTarget.toArray()}
    ];
    let k=0;while(k<shots.length-2&&t>shots[k+1].t)k++;
