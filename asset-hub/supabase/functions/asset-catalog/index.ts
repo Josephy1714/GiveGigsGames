@@ -84,7 +84,7 @@ Deno.serve(async req=>{
   if(error||!a||a.availability_status!=="active")return json({error:"Asset not found or unavailable"},404);
   const provider=String(a.metadata?.provider||"");
   if(provider==="Kenney"||provider==="Kenney Audio File"){
-   const size=Number(a.metadata?.size_bytes),hasSize=a.metadata?.size_bytes!==null&&a.metadata?.size_bytes!==undefined&&Number.isFinite(size)&&size>=0;
+   const size=Number(a.file_size_bytes??a.metadata?.size_bytes),hasSize=(a.file_size_bytes!==null&&a.file_size_bytes!==undefined)|| (a.metadata?.size_bytes!==null&&a.metadata?.size_bytes!==undefined&&Number.isFinite(size)&&size>=0);
    const fileUrl=String(a.metadata?.file_url||a.download_url||"");
    const record:FileRecord={path:String(a.metadata?.mirror_file_path||a.name||"model.glb"),url:fileUrl,sizeBytes:hasSize?size:null,md5:null,role:"file"};
    const records=fileUrl?[record]:[];
@@ -103,9 +103,9 @@ Deno.serve(async req=>{
    const model=/^(glb|gltf)$/.test(ext);
    const video=/^(mp4|webm|mov|m4v)$/.test(ext);
    const audio=/^(mp3|wav|ogg|m4a|aac|flac)$/.test(ext);
-   const animationNames=Array.isArray(a.metadata?.animations)?a.metadata.animations.map((v:any)=>typeof v==="string"?v:String(v?.name||"")).filter(Boolean):[];
+   const animationNames=Array.isArray(a.metadata?.embedded_animation_names)?a.metadata.embedded_animation_names:Array.isArray(a.metadata?.animations)?a.metadata.animations.map((v:any)=>typeof v==="string"?v:String(v?.name||"")).filter(Boolean):[];
    const modelPreviewUrl=model?(a.storage_path?directFileUrl:provider==="Vinish.Dev"?Deno.env.get("SUPABASE_URL")!+"/functions/v1/asset-catalog?file="+encodeURIComponent(a.id):directFileUrl):null;
-   return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,previewModelUrl:modelPreviewUrl,previewVideoUrl:video?directFileUrl:null,previewAudioUrl:audio?directFileUrl:null,animationNames,downloadUrl:directFileUrl,source:{name:provider||"External provider",url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:[record],fileRecords:[record],delivery:{type:a.metadata?.hosting||"external-direct-file",totalSizeBytes:hasSize?size:null,sizeStatus:hasSize?"catalogued_bytes":"unverified",fileCount:1},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
+   return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,previewModelUrl:modelPreviewUrl,previewVideoUrl:video?directFileUrl:null,previewAudioUrl:audio?directFileUrl:null,animationNames,downloadUrl:directFileUrl,source:{name:provider||"External provider",url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:[record],fileRecords:[record],delivery:{type:a.storage_path?"hosted":a.metadata?.hosting||"external-direct-file",totalSizeBytes:hasSize?size:null,sizeStatus:hasSize?"verified":"unverified",fileCount:1},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
   }
   if(provider==="Wikimedia Commons"){
    let measured={fileRecords:[] as FileRecord[],totalSizeBytes:null as number|null};
