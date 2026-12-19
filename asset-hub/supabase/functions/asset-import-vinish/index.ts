@@ -12,7 +12,8 @@ Deno.serve(async req=>{
  if(!credential?.token_sha256||suppliedHash!==credential.token_sha256)return reply({error:"Unauthorized"},401);
  let body:any={};try{body=await req.json()}catch{return reply({error:"Invalid JSON"},400)}
  const limit=Math.max(1,Math.min(12,Number(body.limit)||8)),inspect=body.mode==="inspect";
- const query=db.from("asset_hub_assets").select("id,name,metadata,source_url,storage_bucket,storage_path,download_status").eq("download_status",inspect?"hosted":"external").contains("metadata",{provider:"Vinish.Dev"}).order("category").limit(limit);
+ let query=db.from("asset_hub_assets").select("id,name,metadata,source_url,storage_bucket,storage_path,download_status").eq("download_status",inspect?"hosted":"external").contains("metadata",{provider:"Vinish.Dev"}).order("category").limit(limit);
+ if(inspect)query=query.is("metadata->embedded_animation_count",null);
  const {data:rows,error}=await query;
  if(error)return reply({error:error.message},500);
  const results=[];
