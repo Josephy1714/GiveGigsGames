@@ -90,7 +90,7 @@ Deno.serve(async req=>{
    const records=fileUrl?[record]:[];
    return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,previewModelUrl:/\\.glb(?:$|\\?)/i.test(fileUrl)?fileUrl:null,downloadUrl:fileUrl,source:{name:provider,url:a.source_url,author:"Kenney"},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:records,fileRecords:records,delivery:{type:"external-mirror-cc0",totalSizeBytes:hasSize?size:null,sizeStatus:hasSize?"catalogued_bytes":"unverified",fileCount:records.length},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
   }
-  if(["Kenney Audio","Quaternius","KayKit","Polyy.AI","KinemIQ"].includes(provider)){
+  if(["Kenney Audio","Quaternius","Quaternius/Polyy.AI","KayKit","Polyy.AI","KinemIQ"].includes(provider)){
    const count=Number(a.metadata?.pack_item_count);
    return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,downloadUrl:a.source_url,source:{name:provider,url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:[],fileRecords:[],delivery:{type:"external-pack",totalSizeBytes:null,sizeStatus:"not_published_by_source",itemCount:Number.isFinite(count)?count:null},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
   }
