@@ -40,7 +40,7 @@ These are stylised environment packs. They can help construct a coherent playabl
 | [Realistic Wizard — hrudmy](https://hrudmy.itch.io/wizard-rigged-3d-character) | A more detailed realistic character with 12 clips, humanoid skeleton and PBR textures | Creator page says free for commercial projects; this is not enough to assume CC0 or redistribution permission | External-only until exact licence and rehosting rights are verified; test the GLB and animation clips before recommending |
 | [Quaternius Character Animation Library](https://quaternius.com) | Potential matching animation source for Quaternius humanoid characters | Verify exact source pack and licence per release | Do not infer individual character animation coverage from pack-level counts |
 
-The current hosted starter set has four KayKit adventurer character models, but that does not satisfy a broad, high-quality human/NPC library. Character expansion should prioritise consistent rigs, usable face detail, expressive silhouettes, animation variety and retargeting. Avoid filling the category with dozens of near-identical low-detail models just to inflate totals.
+The hosted Vinish.Dev starter collection now includes 20 human character/base-body GLBs, 12 humanoid animation-library/mannequin GLBs and 10 standalone school/university building models, alongside 18 school/university environment scenes and components. These are imported binaries, not just catalogue links. Skeleton compatibility and clip playback still require per-character runtime checks before a game build assigns every clip. Character expansion should prioritise consistent rigs, usable face detail, expressive silhouettes, animation variety and retargeting. Avoid filling the category with dozens of near-identical low-detail models just to inflate totals.
 
 ## Live catalogue import status — 19 December 2026
 
@@ -57,7 +57,7 @@ The following Vinish.Dev source collections have now been added as 60 individual
 | Humanoid animation collections and mannequins | 12 |
 | **Total** | **60** |
 
-These are catalogue imports with live provider-hosted GLB files, not yet mirrored binary files in Supabase Storage. Vinish's GLB endpoints restrict browser CORS to vinish.dev; the Asset Hub now uses an allowlisted CORS proxy for interactive model/animation previews. The original source URLs remain the download/provenance references.
+All 60 Vinish.Dev GLBs are now mirrored in the public `givegigs-assets` Supabase Storage bucket (about 99.70 MiB). Each import validates the GLB v2 header and JSON chunk, checks the embedded creator credit, records a SHA-256 hash, and preserves the original URL, source page and CC BY 4.0 attribution. A follow-up inspection pass extracts embedded animation names and counts plus skin, node, mesh and material counts. The catalogue API now returns the hosted Storage URL for game use and previews; the original provider URL remains the provenance reference.
 
 Four Quaternius CC0 architecture/environment pack records and one KinemIQ CC0 animation-pack record have also been added. Their archives remain external pending extraction, per-file manifest/size checks, and playable preview validation. The Hrudmy wizard is listed as external-only because commercial-use permission does not establish redistribution permission.
 
@@ -70,3 +70,12 @@ Four Quaternius CC0 architecture/environment pack records and one KinemIQ CC0 an
 5. Optimise only derivatives. Preserve original hashes and validate geometry, skeleton, skin weights, animation clips, materials and dependencies.
 6. Test the selected set together in a sample campus scene and on the intended mobile target.
 7. Promote only validated items into the hosted catalogue. External candidates remain visibly external and must not be included in hosted asset totals.
+
+
+## Prototype Studio and hosted game-resource workflow
+
+The Asset Hub now exposes `/studio.html` as Prototype Studio. It reads the live catalogue, supports character/rig, animation, world-building and gameplay-object filters, builds a project roster, and exports a versioned JSON blueprint plus an agent implementation prompt. The blueprint carries exact catalogue IDs, provider/source URLs, delivery status, licence and attribution metadata. It asks the downstream game agent to deliver a complete mobile-first playable loop with splash/loading, menus, character select, HUD, touch controls, pause/settings, progression, win/game-over and credits.
+
+The `asset-import-vinish` Supabase Edge Function imports only allowlisted Vinish.Dev GLB hosts. It validates the GLB container, embedded creator credit and SHA-256 before upload, and supports a separate inspection mode for embedded animation/skeleton/mesh metadata. Its private import credential is stored as a hash in `asset_hub_import_credentials`; never expose the raw key in the browser or source control. The public catalogue returns Supabase Storage URLs for hosted files and retains original provider URLs for attribution/provenance.
+
+The current hosted 60-asset Vinish.Dev collection is an initial verified subset, not the entire dynamically searchable Vinish.Dev catalogue. Discovery must continue across the provider's live category index and pagination before the source can be described as fully mirrored. Other providers remain subject to their own redistribution permissions; free download alone is not sufficient for rehosting.
