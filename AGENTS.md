@@ -18,4 +18,4 @@ These are operational requirements, not optional suggestions. Apply them even wh
 - Follow exact licensing/approval rules and preserve attribution.
 - Run the real game, inspect screenshots, fix defects and retest before reporting completion.
 
-The repository's `AGENT_GAME_BUILD.md` and `GAME_READY_ASSET_STANDARD.md` contain the full execution and QA requirements. A successful build or deployment alone does not satisfy them.
+The canonical execution and quality requirements are in `asset-hub/integrations/AGENT_GAME_BUILD.md` and `asset-hub/integrations/GAME_READY_ASSET_STANDARD.md`. These are the required files; do not refer agents to similarly named root-level files that do not exist. A successful build or deployment alone does not satisfy them.
