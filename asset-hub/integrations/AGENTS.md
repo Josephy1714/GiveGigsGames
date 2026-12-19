@@ -41,3 +41,8 @@ When the GiveGigs Asset Hub MCP server is connected and configured with the live
 For eligible Poly Haven CC0 3D models, use `fetch_asset_to_workspace` with the active project-relative destination. The MCP server writes the glTF and its declared textures/binary dependencies directly into the configured `GIVEGIGS_AGENT_WORKSPACE` (which must be the current working fork). Confirm that workspace root before fetching if the MCP process is shared across multiple projects. Never write outside it.
 
 Preview and inspect the model after fetching. Preserve the source URL and licence metadata in project credits where appropriate. This direct fetch capability is not blanket permission to copy assets from every provider: respect each provider's item-level licence and redistribution rules. Never fetch or mirror external-only, uncertain, expired or removed assets.
+
+
+## Game-ready quality standard
+
+For any game-building task, also read and follow [GAME_READY_ASSET_STANDARD.md](GAME_READY_ASSET_STANDARD.md). It defines architecture/campus asset requirements, character and animation quality, mobile optimisation, preview validation, and the Play Store-quality completion gate. Do not treat a green deployment or successful build as proof of visual or device readiness.
