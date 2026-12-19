@@ -84,6 +84,14 @@ The server uses local stdio transport; it does not expose an unauthenticated pub
 
 Replace both placeholder paths with the actual location of your cloned repository. Configuration file location and restart steps differ between clients; use the client's own project-level MCP configuration.
 
+## Mandatory game-build quality contract
+
+Every agent that builds or modifies a game must read these repository files before implementation: `/AGENTS.md`, `.github/copilot-instructions.md`, `.github/instructions/asset-hub-game-build.instructions.md`, `integrations/AGENTS.md`, `integrations/AGENT_CONVERSATION.md`, `integrations/AGENT_GAME_BUILD.md` and `integrations/GAME_READY_ASSET_STANDARD.md`.
+
+The quality gate explicitly prohibits visible primitive substitutes for suitable Asset Hub assets and requires the actual imported character mesh to render. It also requires real collision on solid world geometry, anti-tunnelling movement, runtime clipping tests, and measured file-size optimisation that preserves visual/rig/animation quality. The MCP prompt `build_game_with_asset_hub` repeats these requirements so MCP clients receive them when invoking the build prompt.
+
+Repository instructions are the strongest shared convention available across compatible agents; a GitHub App or third-party agent that ignores repository instructions cannot be technically forced by this repository alone. Configure each connected agent to load `AGENTS.md` and the mandatory files above. GitHub Copilot also receives the repository-wide `.github/copilot-instructions.md` and matching `.github/instructions/*.instructions.md` guidance.
+
 ## Required agent conversation
 
 **Every connected coding agent should load and follow [integrations/AGENT_CONVERSATION.md](../integrations/AGENT_CONVERSATION.md) and [integrations/AGENTS.md](../integrations/AGENTS.md).**
