@@ -1,33 +1,39 @@
-# Campus Explorer — Asset Hub playable prototype
+# Campus Tactical — Asset Hub playable prototype
 
-A small third-person campus exploration build using the actual imported GiveGigs Asset Hub GLB files.
+A mobile-first third-person campus exploration prototype using the original GiveGigs Asset Hub GLB files.
 
 ## Play
 
-Open the deployed Pages site at `/games/asset-hub-campus-prototype/`.
+The GitHub Pages workflow publishes the contents of this folder at the site root:
+https://josephy1714.github.io/GiveGigsGames/
 
-- Desktop: WASD / arrow keys to move; hold Shift to run.
-- Mobile: use the left joystick; hold RUN to sprint.
-- Reset: ↺ button.
-- Asset credits: press the info button.
+## Controls
+
+- **Mobile movement:** left virtual joystick.
+- **Mobile camera:** drag anywhere on the right side of the screen to rotate the follow camera horizontally and vertically.
+- **Sprint:** hold SPRINT.
+- **Jump:** tap JUMP.
+- **Reset:** RESET.
+- **Desktop movement:** WASD / arrow keys.
+- **Desktop camera:** drag on the right side of the game view; right-mouse drag is also supported where the pointer is not covered by the touch look area.
+- **Desktop sprint/jump:** hold Shift / press Space.
+
+The camera follows behind the visible player in third-person perspective. Movement is relative to camera direction, so pushing forward always moves toward the centre of the camera view.
 
 ## Imported assets
 
-| Asset | Asset Hub ID | Source inspection | Licence |
-|---|---|---|---|
-| University Campus | `6e3f1456-158d-41e3-8d64-c9bd8b7e730a` | GLB v2; 41 meshes, 153 nodes, 69 materials; approx. 2.52 MB | CC BY 4.0 |
-| Casual Man | `6c012d16-32c1-4ed8-afda-b83ad985c3e0` | GLB v2; skinned character, 17-bone skeleton; embedded Idle/Walk/Run clips; approx. 890 KB | CC BY 4.0 |
+| Asset | Asset Hub ID | Licence |
+|---|---|---|
+| University Campus | `6e3f1456-158d-41e3-8d64-c9bd8b7e730a` | CC BY 4.0 |
+| Casual Man | `6c012d16-32c1-4ed8-afda-b83ad985c3e0` | CC BY 4.0 |
 
-The game loads both original GLB files directly from the Asset Hub hosted storage. The character's original skinned mesh is rendered; the earlier visible proxy workaround has been removed. The runtime refuses to silently substitute a proxy if the skinned mesh cannot be found.
+The prototype loads the original campus and character GLB files from Asset Hub hosted storage. It requires the imported character's visible skinned mesh and does not create a proxy fallback. Animation clips are mapped by their actual clip names to idle, walk, run and jump states where matching clips exist.
 
-## Runtime systems
+## Collision and limitations
 
-- Three.js third-person camera and keyboard/touch movement.
-- Imported animation clips mapped to idle, walk and run states using clip-name matching.
-- Runtime collision bounds generated from imported campus mesh bounds. Character movement is blocked against those bounds on each axis to reduce wall/prop clipping.
-- Responsive renderer, capped device pixel ratio, shadow settings and lightweight static scene setup.
+The campus GLB is used to build a triangle-based Three.js Octree collision structure. The player uses a capsule collider resolved against that imported geometry, rather than the former coarse mesh bounding-box checks. The camera also raycasts against campus geometry to reduce clipping through nearby walls.
 
-Collision bounds are simplified axis-aligned boxes generated from the campus meshes. They are a practical prototype collision layer, not hand-authored per-building convex colliders or a full rigid-body simulation. The prototype does not yet include NPCs, missions, save data, or full progression.
+This is still a playable prototype, not a complete CODM/PUBG combat game: there are no weapons, firing, enemies, multiplayer, missions, or progression systems. Collision quality, all stair/doorway traversal cases, and performance still require hands-on runtime QA on target phones.
 
 ## Attribution
 
