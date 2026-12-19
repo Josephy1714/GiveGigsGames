@@ -38,6 +38,8 @@ function addViewerControls(){
     const clips=names();
     select.innerHTML=clips.length?clips.map((name,index)=>'<option value="'+index+'">'+String(name).replace(/[&<>"]/g,"")+'</option>').join(""):'<option value="">No embedded animations</option>';
     info.textContent=clips.length?clips.length+" embedded animation"+(clips.length===1?"":"s")+" · starting playback":"Model loaded · no embedded animation tracks";
+    const description=byId("modal-description");
+    if(description)description.textContent=clips.length?"Interactive 3D preview loaded · "+clips.length+" embedded animation clips available. Playback starts automatically; use the selector to switch clips.":"Interactive 3D model loaded · no embedded animation tracks were found in this file.";
     if(clips.length)play();
   };
   current.addEventListener("load",onLoad,{once:true});
