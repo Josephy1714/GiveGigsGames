@@ -1,88 +1,54 @@
-# Asset Hub — autonomous game integration workflow
+# Asset Hub — mandatory real-asset game integration workflow
 
-This file is the operational contract for a coding agent asked to build or extend a game using GiveGigs Asset Hub. Do the work in the active game workspace; do not stop at a shortlist, manifest, JSON blueprint, or instructions.
+This file is an execution contract, not a suggestion. Read it before building or modifying any game with Asset Hub. Also read `GAME_READY_ASSET_STANDARD.md` and `AGENT_CONVERSATION.md`.
 
-## Mission
+## Mission and hard acceptance gate
 
-Turn an approved asset brief into a working game implementation. Discover assets, retrieve legally permitted files, inspect them, integrate them into the existing engine, configure rigs and animation state, build the scene/gameplay, run the project, and verify the result.
+Deliver a working game that visibly uses actual approved Asset Hub assets. Do not stop at a shortlist, manifest, blueprint, asset preview, download, successful compile or proxy scene.
 
-## 1. Inspect the target project first
+**No visible primitive substitutes:** when a suitable Asset Hub character, building, environment or prop is available and authorised, import and render that real asset. Boxes, capsules, cylinders, spheres, procedural mannequins, billboards and skeleton-only proxies are not acceptable visual substitutes. Primitives may be used for invisible collision shapes, debug helpers or explicitly requested temporary greyboxing only. Remove temporary greyboxing before delivery.
 
-- Identify the engine, version, renderer, scene structure, asset conventions, target platforms, current controls and build/test commands.
-- Preserve the existing game. Do not replace working scenes, camera sequences, controls, UI, player characters or assets without a clear requirement.
-- Detect whether this is Unity, Unreal, Godot, Three.js/Babylon.js or another engine. Use its native importer and runtime rather than inventing a parallel asset system.
-- Create a short implementation checklist internally and execute it. Ask only when a missing decision would materially change the result.
+**Actual character mesh required:** the imported skinned character mesh must be visible in the running game. A proxy driven by the imported skeleton does not count. Fix the importer/material/skeleton binding or report the character as blocked.
 
-## 2. Discover and select assets
+## 1. Inspect before implementation
 
-Use `search_assets`, then inspect each candidate with `get_asset`, `get_asset_manifest`, `get_asset_download` and `get_attribution`. Match visual style, scale, polycount, texture size, skeleton, animation coverage, engine compatibility and platform budget.
+Inspect engine/version, renderer, scene graph, existing assets, camera, input, physics, navigation, target devices, build/test commands and current functionality. Preserve working scenes, camera choreography, controls, UI and gameplay. Make an internal asset bill of materials by scene role.
 
-- Use only developer-approved IDs, or assets covered by explicit permission for autonomous selection.
-- Never infer permission from a preview, a free download label, or a provider name.
-- Do not bypass a fetch refusal. Unknown, NC, ND, non-redistributable or unverified assets remain external until the publisher's exact terms permit the intended use.
-- Preserve source URL, author, licence name/version, required credit and original asset ID in `public/assets/ASSET_CREDITS.md` (or the engine's equivalent).
-- Do not commit credentials, tokens or private review links.
+## 2. Asset Hub discovery and rights
 
-## 3. Fetch actual files
+Use `search_assets`, `get_asset`, `get_asset_manifest`, `get_asset_download` and `get_attribution`. Evaluate exact asset ID, role, style, source, licence, dependencies, format, dimensions, file size, rig, clips and platform compatibility. Follow the developer's review/approval mode or explicit autonomous-selection authority. Never infer rights from a preview or "free" label. Do not copy the whole library.
 
-- Set `GIVEGIGS_AGENT_WORKSPACE` to the root of the active game checkout.
-- Use `fetch_asset_to_workspace` for supported verified CC0 3D assets and `fetch_media_to_workspace` for supported verified CC0 media.
-- For already-hosted Asset Hub files, use the exact file URLs/paths returned by the catalogue and download only when the licence record explicitly permits the intended copying. Keep a local manifest and verify file size/hash where supplied.
-- For provider-direct assets, use the publisher's permitted download workflow. Do not scrape login-gated pages or circumvent provider restrictions.
-- Resolve all glTF external buffers and textures. A GLB should be self-contained; a glTF package must retain its relative dependency directory structure.
-- Reject path traversal, unexpected hosts, oversized files, invalid formats and failed checksums. Never overwrite an existing project asset without checking its use.
+## 3. Fetch and integrate actual files
 
-## 4. Inspect and prepare 3D assets
+Fetch the approved/authorised asset and every required buffer, texture and dependency into the active game workspace using the supported fetch mechanism. Validate paths, file type, size and hashes. Preserve immutable originals; create optimised derivatives separately. Import through the actual engine, configure materials, colour spaces, normals, pivots, axes, scale, skeleton and clips, then instantiate the model in the gameplay scene. A catalogue preview or standalone viewer is not integration. Preserve licence and attribution records.
 
-For every model:
-- Validate the file parses; inspect dimensions, origin/pivot, forward axis, scale, mesh/material counts, UVs, texture references, normals and polygon count.
-- Check for missing textures, broken materials, inverted normals, excessive draw calls and oversized textures.
-- Apply consistent units and transforms. Preserve source files; place optimized derivatives in a separate generated/optimized folder.
-- Generate LODs, mesh compression, texture resizing/compression and collision proxies appropriate to the target device. Keep quality settings configurable.
-- Import into the actual engine and verify the model appears in a real scene. A thumbnail or static catalogue preview is not integration.
+## 4. Rigging and animation
 
-## 5. Rigging and animation — required decision tree
+Inspect actual mesh, skeleton hierarchy, bind pose, weights, bone mapping, facial rig, morph targets, clips, tracks and root motion. Preserve valid rigs. Retarget only with verified bone mappings and correct rest pose/root scale. Use a real licensed auto-rig tool for unrigged humanoids; if unavailable, report blocked. Configure input-driven state machines/blend trees for available clips. Test idle/walk/run/turn/jump/land/interactions in the running game and fix foot sliding, drift, T-pose, twisting, floating and snapping. Never replace a failed imported mesh with a proxy.
 
-For each character, inspect whether it has a valid armature/skeleton, skin weights, hierarchy, bind pose, humanoid bone mapping and embedded animation clips.
+## 5. Collision and physics are mandatory
 
-1. **Already rigged:** preserve its skeleton and bind pose. Map it to the engine's humanoid/avatar system where supported. Do not re-rig unnecessarily.
-2. **Different humanoid rig:** retarget using the engine's supported retargeter (Unity Humanoid Avatar/Animation Rigging, Unreal IK Rig + IK Retargeter, Godot SkeletonProfile/retarget workflow, or a tested Blender pipeline). Match hips/root, spine, neck/head, shoulders/arms, hands/fingers and upper/lower legs/feet. Correct rest pose and root-motion settings.
-3. **Unrigged humanoid:** attempt automated rigging only with an installed, licensed and available tool (for example Blender Rigify after valid metarig placement, or a configured auto-rig service). Validate weights, joints, deformation and animation before acceptance. If no suitable auto-rigger is available, report the blocker; do not claim rigging is complete.
-4. **Non-humanoid:** preserve its native skeleton and create a compatible animation controller; do not force a humanoid rig.
+Visible geometry does not automatically collide. Every solid building, wall, floor, stair, ramp, terrain section and gameplay-relevant prop must have suitable collision. Use efficient invisible collision proxies (convex hulls, compound shapes, capsules, boxes, static triangle meshes where supported). Set collision layers/masks deliberately. Character collider dimensions must match the imported character and align with feet/root.
 
-Build a usable animation set where source clips permit it: idle, walk, run, turn, jump/fall/land, interact and relevant game-specific actions. Configure blend trees/state machines, transitions, exit times, blend durations, locomotion speed, root motion/in-place behavior and avatar masks as appropriate. Fix foot sliding, root drift, T-pose, twisting, scale mismatch and bone roll issues. Retargeting is not complete until clips are played on the target character in-engine.
+Use engine-native character controllers and swept movement/shape casts to prevent tunnelling. Ensure doors/openings remain traversable, solid walls block movement, floors support the player, and props behave according to their role. Test walls, corners, stairs, ramps, doors, terrain seams, props, high-speed movement and jumping. Use debug collision visualisation, raycasts, shape casts and overlap tests; remove debug visuals from release. Do not deliver while the player passes through solid buildings/objects, falls through floors, floats, or gets blocked by invisible oversized colliders. See `GAME_READY_ASSET_STANDARD.md` for detailed QA.
 
-## 6. Build the game, not just an asset scene
+## 6. Optimise without damaging quality
 
-- Integrate environments, buildings, props, materials, lighting, collision/navmesh, camera, player controller, UI and gameplay loops.
-- Place assets with coherent scale, walkable paths, sensible entrances, collision and navigation.
-- Ensure character animation responds to actual input and movement state.
-- Implement mobile-friendly controls and performance budgets when the target includes phones.
-- Keep imported source assets separate from project-authored prefabs/scenes and generated files.
+Preserve originals and create separate optimised copies. Measure original and output bytes. Remove unused data safely; simplify geometry with silhouette/deformation constraints; create tested LODs; instance repeated props; compress meshes only with supported validated codecs; resize textures according to screen-space importance; use KTX2/Basis when supported; preserve normal/data map channels, colour space, alpha, skinning, facial features and animation tracks. Default to 1K mobile textures, use 2K for hero/close-up assets when justified, and 4K only when demonstrably needed. Do not degrade hero characters or architecture just to hit an arbitrary file-size cap. Measure initial download, package size, memory, GPU texture memory, draw calls, triangles and frame time. Record before/after size and quality results per asset.
 
-## 7. Verify before delivery
+## 7. Build, run, test, capture evidence
 
-Run the project's real install, lint, tests and production build commands. Launch the game in the target runtime/browser/device emulator. Verify:
-- scene loads without missing files or console/runtime errors;
-- the player and imported environment/buildings are visible;
-- collision and navigation work;
-- idle/walk/run/jump/interaction animations play and transition correctly;
-- camera and controls work on target input;
-- assets load from project-local paths, not temporary URLs;
-- attribution is present;
-- performance is reasonable for the target platform.
+Run actual project install/lint/tests/build, launch in the target runtime, and test:
+- imported models/materials/textures render in the real gameplay scene;
+- imported character meshes and real clips visibly work;
+- collision blocks walls/buildings/props while allowing doors, paths and stairs;
+- no falling through floors, tunnelling, object intersections or floating;
+- controls, camera, mobile layout and loading work;
+- no missing dependencies or runtime/console/network errors;
+- performance metrics meet or honestly disclose target budgets.
 
-Capture screenshots (and a short recording if supported) of the running game. Fix issues and repeat. Do not report a step as complete without evidence.
+Capture actual gameplay screenshots and, where supported, a short recording. Include collision QA evidence when possible. Fix and retest. No evidence means do not claim completion.
 
-## 8. Delivery report
+## 8. Honest delivery report
 
-Report only verified outcomes:
-- assets actually fetched and integrated (IDs, names, source/licence);
-- assets not fetched and the exact rights/technical reason;
-- rigging/retargeting status per character and clips tested;
-- scenes/gameplay added;
-- build/test commands and pass/fail results;
-- screenshots or playable preview URL;
-- remaining blockers.
-
-A blueprint, shortlist, downloaded model, successful compile, or static preview alone is not a playable-game verification.
+List asset IDs, exact source/licence, fetched files, actual scene usage, rigging/animation status, collision tests, original/optimised sizes, performance measurements, build/test results, screenshots and blockers. Distinguish discovered, approved, fetched, integrated, rigged, animated, built and runtime-verified. Never fake any status.
