@@ -70,9 +70,21 @@ Deno.serve(async req=>{
    const records=fileUrl?[record]:[];
    return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,previewModelUrl:/\\.glb(?:$|\\?)/i.test(fileUrl)?fileUrl:null,downloadUrl:fileUrl,source:{name:provider,url:a.source_url,author:"Kenney"},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:records,fileRecords:records,delivery:{type:"external-mirror-cc0",totalSizeBytes:hasSize?size:null,sizeStatus:hasSize?"catalogued_bytes":"unverified",fileCount:records.length},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
   }
-  if(["Kenney Audio","Quaternius","KayKit","Polyy.AI"].includes(provider)){
+  if(["Kenney Audio","Quaternius","KayKit","Polyy.AI","KinemIQ"].includes(provider)){
    const count=Number(a.metadata?.pack_item_count);
    return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,downloadUrl:a.source_url,source:{name:provider,url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:[],fileRecords:[],delivery:{type:"external-pack",totalSizeBytes:null,sizeStatus:"not_published_by_source",itemCount:Number.isFinite(count)?count:null},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
+  }
+  const directFileUrl=String(a.metadata?.file_url||"");
+  if(directFileUrl && /^https:\/\//i.test(directFileUrl)){
+   const directPath=String(a.metadata?.mirror_file_path||a.metadata?.filename||a.name||"asset");
+   const size=Number(a.metadata?.size_bytes),hasSize=a.metadata?.size_bytes!==null&&a.metadata?.size_bytes!==undefined&&Number.isFinite(size)&&size>=0;
+   const record:FileRecord={path:directPath,url:directFileUrl,sizeBytes:hasSize?size:null,md5:null,role:"file"};
+   const ext=(directFileUrl.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i)?.[1]||String(a.metadata?.format||"")).toLowerCase();
+   const model=/^(glb|gltf)$/.test(ext);
+   const video=/^(mp4|webm|mov|m4v)$/.test(ext);
+   const audio=/^(mp3|wav|ogg|m4a|aac|flac)$/.test(ext);
+   const animationNames=Array.isArray(a.metadata?.animations)?a.metadata.animations.map((v:any)=>typeof v==="string"?v:String(v?.name||"")).filter(Boolean):[];
+   return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,previewModelUrl:model?directFileUrl:null,previewVideoUrl:video?directFileUrl:null,previewAudioUrl:audio?directFileUrl:null,animationNames,downloadUrl:directFileUrl,source:{name:provider||"External provider",url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:[record],fileRecords:[record],delivery:{type:a.metadata?.hosting||"external-direct-file",totalSizeBytes:hasSize?size:null,sizeStatus:hasSize?"catalogued_bytes":"unverified",fileCount:1},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
   }
   if(provider==="Wikimedia Commons"){
    let measured={fileRecords:[] as FileRecord[],totalSizeBytes:null as number|null};
