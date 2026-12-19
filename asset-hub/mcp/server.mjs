@@ -436,7 +436,7 @@ server.prompt(
           "Run real project checks and build commands, launch the game, test controls/collision/animations and fix errors. Capture screenshots of the running result.",
           "If a provider is blocked by licensing or an auto-rigging tool is unavailable, continue with other eligible resources and state the exact limitation. Never claim unperformed work.",
           "Deliver the playable build or preview and evidence, with a per-asset status of discovered, approved, fetched, integrated, rigged, animated and runtime-verified."
-        ].join("\\n")
+        ].join("\n")
       }
     }]
   })
