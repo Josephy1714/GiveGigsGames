@@ -36,7 +36,15 @@ The Edge Function supports agent-authenticated session creation and status check
 
 The MCP tools `create_asset_selection_session` and `get_asset_selection_session` create and inspect persistent sessions. The browser review page reads the token from the URL fragment and submits review decisions to the function. The agent polls the session ID and receives only the approved asset IDs after approval.
 
-## MCP prompt
+## MCP prompts
+
+The server exposes two prompts:
+
+- `asset_selection_before_development`: approval-first asset discovery and review.
+- `build_game_with_asset_hub`: execution-oriented workflow for building a playable game with real imported assets, rigging/retargeting, animation setup, engine integration, builds and runtime verification.
+
+For the full execution contract, read [`integrations/AGENT_GAME_BUILD.md`](../integrations/AGENT_GAME_BUILD.md). Coding agents should load [`integrations/AGENT_GAME_BUILD_PROMPT.md`](../integrations/AGENT_GAME_BUILD_PROMPT.md) as project instructions when they cannot invoke MCP prompts. The build prompt requires evidence and forbids claiming rigging, integration or runtime success without testing.
+
 
 The server exposes an MCP prompt named `asset_selection_before_development`. Compatible clients can invoke it with the project brief and optional engine, target platform and deployed catalogue URL. It instructs the coding agent to inspect context, ask only necessary questions, default to review-and-approve, verify licence/technical details, generate a shortlist link when a deployed URL is supplied, and wait for explicit approval before integration.
 
