@@ -46,11 +46,6 @@ function addViewerControls(){
     byId("modal-description").textContent="The 3D preview could not be loaded. Check the source file URL and browser access.";
   },{once:true});
   if(current.loaded)onLoad();
-  current.addEventListener("error",()=>{
-    if(viewer!==current)return;
-    info.textContent="Preview file failed to load";
-    byId("modal-description").textContent="The 3D preview could not be loaded. Check that the provider file is a public GLB/glTF URL with browser access.";
-  },{once:true});
   byId("viewer-play").onclick=play;
   byId("viewer-pause").onclick=()=>{if(current){current.pause();info.textContent="Paused";byId("viewer-play").textContent="Play";}};
   select.onchange=play;
