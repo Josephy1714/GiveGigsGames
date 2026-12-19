@@ -42,6 +42,25 @@ These are stylised environment packs. They can help construct a coherent playabl
 
 The current hosted starter set has four KayKit adventurer character models, but that does not satisfy a broad, high-quality human/NPC library. Character expansion should prioritise consistent rigs, usable face detail, expressive silhouettes, animation variety and retargeting. Avoid filling the category with dozens of near-identical low-detail models just to inflate totals.
 
+## Live catalogue import status — 19 December 2026
+
+The following Vinish.Dev source collections have now been added as 60 individual live catalogue records, each with an official preview image, direct GLB URL, source page, CC BY 4.0 licence and creator attribution:
+
+| Collection | Records |
+|---|---:|
+| University campus scene and five components | 6 |
+| School and university buildings | 10 |
+| School campus scene and components | 6 |
+| School interiors and classroom spaces | 6 |
+| Rigged human characters | 8 |
+| 65-bone humanoid base bodies | 12 |
+| Humanoid animation collections and mannequins | 12 |
+| **Total** | **60** |
+
+These are catalogue imports with live provider-hosted GLB files, not yet mirrored binary files in Supabase Storage. Vinish's GLB endpoints restrict browser CORS to vinish.dev; the Asset Hub now uses an allowlisted CORS proxy for interactive model/animation previews. The original source URLs remain the download/provenance references.
+
+Four Quaternius CC0 architecture/environment pack records and one KinemIQ CC0 animation-pack record have also been added. Their archives remain external pending extraction, per-file manifest/size checks, and playable preview validation. The Hrudmy wizard is listed as external-only because commercial-use permission does not establish redistribution permission.
+
 ## Admission and quality gates
 
 1. Capture exact publisher page, creator, release/version, source commit or archive hash, and licence evidence.
