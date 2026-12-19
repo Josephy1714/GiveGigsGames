@@ -13,23 +13,31 @@ function addViewerControls(){
   const bar=document.createElement("div");
   bar.className="viewer-tools";
   bar.id="viewer-tools";
-  bar.innerHTML='<button class="play-control" id="viewer-play">Play</button><select id="viewer-animation" aria-label="Animation"><option>Loading animations…</option></select><button id="viewer-pause">Pause</button><button id="viewer-reset">Reset view</button><label><input id="viewer-spin" type="checkbox" checked> Auto rotate</label><span id="viewer-info" class="viewer-hint">Drag to orbit · scroll to zoom</span>';
+  bar.innerHTML='<button class="play-control" id="viewer-play" type="button">Play</button><select id="viewer-animation" aria-label="Animation"><option value="">Loading animations…</option></select><button id="viewer-pause" type="button">Pause</button><button id="viewer-reset" type="button">Reset view</button><label><input id="viewer-spin" type="checkbox" checked> Auto rotate</label><span id="viewer-info" class="viewer-hint">Loading model…</span>';
   const preview=byId("modal-preview");
   preview.insertAdjacentElement("afterend",bar);
   viewer=byId("asset-live-viewer");
-  viewer.addEventListener("load",()=>{
-    const names=viewer.availableAnimations||[];
-    const select=byId("viewer-animation");
-    select.innerHTML=names.length?names.map((name,index)=>'<option value="'+index+'">'+name.replace(/[&<>"]/g,"")+'</option>').join(""):'<option value="">No embedded animations</option>';
-    byId("viewer-info").textContent=names.length?names.length+" embedded animations":"Static model · no embedded animations";
-    if(names.length){viewer.animationName=names[0];viewer.play({repetitions:Infinity});}
-  });
-  viewer.addEventListener("error",()=>{byId("viewer-info").textContent="Preview could not load. Please retry or check the asset file.";byId("modal-description").textContent="The 3D model failed to load. The preview file may be unavailable or unsupported."});
-  byId("viewer-play").onclick=()=>{if(viewer&&viewer.availableAnimations.length){viewer.animationName=viewer.availableAnimations[Number(byId("viewer-animation").value||0)];viewer.play({repetitions:Infinity});}};
-  byId("viewer-pause").onclick=()=>viewer&&viewer.pause();
-  byId("viewer-animation").onchange=()=>{if(viewer&&viewer.availableAnimations.length){viewer.animationName=viewer.availableAnimations[Number(byId("viewer-animation").value)];viewer.play({repetitions:Infinity});}};
-  byId("viewer-reset").onclick=()=>viewer&&viewer.resetTurntableRotation();
-  byId("viewer-spin").onchange=e=>{if(viewer)viewer.autoRotate=e.target.checked;};
+  const current=viewer;
+  const select=byId("viewer-animation");
+  const info=byId("viewer-info");
+  const play=()=>{if(current&&current.availableAnimations&&current.availableAnimations.length){const index=Math.max(0,Number(select.value)||0);current.animationName=current.availableAnimations[index];current.play({repetitions:Infinity});}};
+  current.addEventListener("load",()=>{
+    if(viewer!==current)return;
+    const names=Array.from(current.availableAnimations||[]);
+    select.innerHTML=names.length?names.map((name,index)=>'<option value="'+index+'">'+String(name).replace(/[&<>"]/g,"")+'</option>').join(""):'<option value="">No embedded animations</option>';
+    info.textContent=names.length?names.length+" embedded animation"+(names.length===1?"":"s")+" · playing":"Model loaded · no embedded animation tracks";
+    if(names.length)play();
+  },{once:true});
+  current.addEventListener("error",()=>{
+    if(viewer!==current)return;
+    info.textContent="Preview file failed to load";
+    byId("modal-description").textContent="The 3D preview could not be loaded. Check that the provider file is a public GLB/glTF URL with browser access.";
+  },{once:true});
+  byId("viewer-play").onclick=play;
+  byId("viewer-pause").onclick=()=>current&&current.pause();
+  select.onchange=play;
+  byId("viewer-reset").onclick=()=>current&&current.resetTurntableRotation();
+  byId("viewer-spin").onchange=e=>{if(current)current.autoRotate=e.target.checked;};
 }
 function showGlbPreview(asset){
   const file=asset.localUrl||assetFile(asset.files.find(f=>/\.glb$/i.test(f.path)).path);
@@ -96,23 +104,38 @@ window.openDetails=async function(asset){
     const detail=await response.json();
     if(!response.ok)throw new Error(detail.error||"Preview manifest unavailable");
     const preview=byId("modal-preview");
-    const modelUrl=detail.previewModelUrl;
-    const audioUrl=detail.mediaType==="audio"?(detail.fileRecords||[]).find(f=>/^https:\/\//i.test(f.url||""))?.url:null;
+    const records=Array.isArray(detail.fileRecords)?detail.fileRecords:[];
+    const mediaType=String(detail.mediaType||asset.mediaType||"").toLowerCase();
+    const candidates=records.map(file=>({file,url:String(file.url||file.downloadUrl||""),path:String(file.path||file.filename||"")})).filter(x=>/^https?:\\/\\//i.test(x.url));
+    const isModel=x=>/\\.(glb|gltf)(?:$|[?#])/i.test(x.url)||/\\.(glb|gltf)$/i.test(x.path);
+    const isVideo=x=>/\\.(mp4|webm|mov)(?:$|[?#])/i.test(x.url)||/\\.(mp4|webm|mov)$/i.test(x.path);
+    const isGif=x=>/\\.gif(?:$|[?#])/i.test(x.url)||/\\.gif$/i.test(x.path);
+    const model=candidates.find(isModel);
+    const modelUrl=detail.previewModelUrl||model?.url||detail.animationPreviewUrl||null;
+    const video=candidates.find(isVideo);
+    const gif=candidates.find(isGif);
+    const audioUrl=mediaType==="audio"?(candidates.find(x=>/\\.(mp3|wav|ogg|m4a|aac)(?:$|[?#])/i.test(x.url)||/\\.(mp3|wav|ogg|m4a|aac)$/i.test(x.path))?.url||null):null;
+    const safeUrl=value=>String(value||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+    const oldTools=byId("viewer-tools");if(oldTools)oldTools.remove();
     if(audioUrl){
-      const safeAudio=audioUrl.replace(/&/g,"&amp;").replace(/"/g,"&quot;");
-      preview.innerHTML='<div style="display:grid;place-items:center;min-height:190px;padding:28px;background:#24231f;color:#f2efe8"><div style="width:min(100%,520px)"><div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#d6a43b;margin-bottom:14px">Audio preview</div><audio controls preload="metadata" style="width:100%" src="'+safeAudio+'"></audio></div></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
+      preview.innerHTML='<div class="model-stage media-stage"><audio controls preload="metadata" src="'+safeUrl(audioUrl)+'"></audio></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
       byId("modal-close").onclick=closePreview;
-      if(description)description.textContent="Listen to the provider-hosted sound preview. Use the source and licence details before integrating it.";
+      if(description)description.textContent="Playable provider-hosted audio preview.";
+    }else if(video){
+      preview.innerHTML='<div class="model-stage media-stage"><video controls autoplay muted loop playsinline preload="metadata" src="'+safeUrl(video.url)+'"></video></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
+      byId("modal-close").onclick=closePreview;
+      if(description)description.textContent="Animated video preview · use the player controls to play, pause and replay.";
+    }else if(gif){
+      preview.innerHTML='<div class="model-stage media-stage"><img src="'+safeUrl(gif.url)+'" alt="Animated asset preview" style="max-width:100%;max-height:100%;object-fit:contain"></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
+      byId("modal-close").onclick=closePreview;
+      if(description)description.textContent="Animated GIF preview.";
     }else if(modelUrl){
-      const oldTools=byId("viewer-tools");if(oldTools)oldTools.remove();
-      preview.innerHTML='<div class="model-stage"><model-viewer id="asset-live-viewer" src="'+modelUrl.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'" camera-controls auto-rotate shadow-intensity="1" exposure="1" environment-image="neutral" alt="'+String(asset.name).replace(/[&<>"']/g,"")+' interactive 3D preview"></model-viewer></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
+      preview.innerHTML='<div class="model-stage"><model-viewer id="asset-live-viewer" src="'+safeUrl(modelUrl)+'" camera-controls auto-rotate shadow-intensity="1" exposure="1" environment-image="neutral" alt="'+String(asset.name).replace(/[&<>"']/g,"")+' interactive animated 3D preview"></model-viewer></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
       byId("modal-close").onclick=closePreview;
       addViewerControls();
-      const viewer=byId("asset-live-viewer");
-      viewer.addEventListener("error",()=>{if(description)description.textContent="The provider model preview failed to load. The source thumbnail and original asset link remain available."});
-      if(description)description.textContent="Interactive 3D preview · drag to orbit, scroll to zoom. This preview is streamed from the original provider.";
+      if(description)description.textContent="Loading interactive 3D preview and embedded animation tracks…";
     }else if(description){
-      description.textContent=detail.mediaType==="hdri"?"Environment HDRI · inspect the source thumbnail and retrieve the original HDR/EXR files from Poly Haven.":"Provider preview loaded. This asset does not expose a browser-compatible 3D preview file.";
+      description.textContent=mediaType==="hdri"?"Environment HDRI · inspect the source thumbnail and retrieve the original HDR/EXR files from the provider.":"No browser-playable preview file was supplied for this asset. Available source files are listed below.";
     }
     const credit=byId("modal-credit");
     if(credit&&detail.source?.url)credit.innerHTML='SOURCE · <a href="'+detail.source.url+'" target="_blank" rel="noopener">Poly Haven original asset</a><br>Licence: <a href="'+(detail.license?.url||"#")+'" target="_blank" rel="noopener">'+(detail.license?.name||"Licence details")+'</a>';
