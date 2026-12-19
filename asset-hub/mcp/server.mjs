@@ -408,5 +408,39 @@ server.tool(
   }
 );
 
+
+server.prompt(
+  "build_game_with_asset_hub",
+  "Execute a complete game build using real Asset Hub resources: discover, approve, fetch, inspect, rig/retarget, integrate, build and verify.",
+  {
+    gameBrief: z.string().min(1).max(4000).describe("The game the developer wants built or extended."),
+    engine: z.string().optional().describe("Engine/framework if already known."),
+    targetPlatform: z.string().optional().describe("Target platform, e.g. mobile, desktop or web.")
+  },
+  async ({ gameBrief, engine, targetPlatform }) => ({
+    messages: [{
+      role: "user",
+      content: {
+        type: "text",
+        text: [
+          "EXECUTE THIS GAME BUILD. Do not stop at a plan, shortlist, JSON export or asset download.",
+          "Game brief: " + gameBrief,
+          "Engine: " + (engine || "Inspect the existing project and use its current engine."),
+          "Target: " + (targetPlatform || "Infer from the project and brief."),
+          "",
+          "Read asset-hub/integrations/AGENT_GAME_BUILD.md and follow it as the execution contract.",
+          "Inspect the existing project first and preserve working functionality. Search Asset Hub for suitable real assets; inspect source, technical manifests and exact licences; obtain explicit approval unless the developer authorized autonomous selection.",
+          "Fetch all assets that the current MCP tools and licences permit into the active project workspace. Do not bypass blocked provider terms. Preserve attribution and dependency files.",
+          "Inspect models and materials. For characters, inspect skeletons and skin weights; preserve valid rigs, retarget mismatched humanoid rigs using the engine's native tools, and use a real available auto-rigger for unrigged humanoids. Configure animation state machines/blend trees and test the clips on the actual character in-engine.",
+          "Integrate environments, buildings, props, collisions, lighting, camera, player controls, UI and gameplay. Optimize for the target platform.",
+          "Run real project checks and build commands, launch the game, test controls/collision/animations and fix errors. Capture screenshots of the running result.",
+          "If a provider is blocked by licensing or an auto-rigging tool is unavailable, continue with other eligible resources and state the exact limitation. Never claim unperformed work.",
+          "Deliver the playable build or preview and evidence, with a per-asset status of discovered, approved, fetched, integrated, rigged, animated and runtime-verified."
+        ].join("\\n")
+      }
+    }]
+  })
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
