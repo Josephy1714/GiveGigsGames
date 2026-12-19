@@ -1,0 +1,35 @@
+# Architecture and character expansion shortlist
+
+This is a discovery shortlist, not a published catalogue. Links below point to original publishers or the creator's official distribution pages. Do not count these as hosted assets, do not mirror binaries, and do not tell an agent that a package has been integrated until the individual files and dependencies pass the admission and technical checks.
+
+## Architecture and campus-like environments
+
+| Candidate | Why it matters | Rights / format evidence | Next gate |
+|---|---|---|---|
+| [Quaternius Buildings Pack](https://quaternius.com/packs/buildings.html) | Nine standalone buildings; a first architecture category seed, though not a full campus | Publisher page lists CC0 and FBX/OBJ/Blend | Retrieve preview/archive, inspect individual building quality, convert selected models to GLB, validate size and scale |
+| [Quaternius Ultimate Buildings Pack](https://quaternius.com/packs/ultimatetexturedbuildings.html) | 76 modular buildings and texture atlas palette variants; useful for a consistent school/campus blockout | Publisher page lists CC0 and FBX/OBJ/Blend | Inspect geometry, materials, modularity, archive contents and mobile suitability |
+| [Quaternius Downtown City MegaKit](https://quaternius.com/packs/downtowncitymegakit.html) | 300+ modular pieces and seven example buildings; strongest broad city architecture kit in this initial shortlist | Publisher page lists CC0 and FBX/Blend/glTF; standard archive is reported at 223 MB on its itch.io page | Keep external until a selective, dependency-complete subset can be extracted and optimised; never import the full source archive into a mobile game |
+| [Quaternius Modular Streets Pack](https://quaternius.com/packs/modularstreets) | Road and street modules to connect building clusters | Publisher page lists CC0 and FBX/OBJ/Blend | Review scale, road modularity and compatibility with the selected architecture set |
+
+These are stylised environment packs. They can help construct a coherent playable campus, but they are not automatically a photorealistic university campus. For a result comparable to the imported University of Nairobi campus GLB, evaluate building silhouettes, windows, entrances, façade detail, rooflines, landscaping and material quality in a real scene before approval. If the visual gap is too large, keep searching for realistic architectural GLBs or create a custom campus kit rather than pretending a low-poly pack is equivalent.
+
+## Characters and animation
+
+| Candidate | Why it matters | Rights / format evidence | Next gate |
+|---|---|---|---|
+| [KinemIQ Free Game Animations](https://github.com/Kinemiq/free-game-animations) | 35 CC0 humanoid clips, one shared skeleton, FBX and GLB; useful for locomotion, jumps, hit reactions and interactions | Repository README states CC0 1.0 for the free 35-clip pack | Verify repository release files and exact licence file; test retargeting on chosen character |
+| [Quaternius Universal Base Characters](https://getassetpack.com/asset/universalbasecharacters) | Six rigged human base models, multiple proportions and mix-and-match hairstyles; more flexible than one-off NPCs | Creator's pack is described as CC0; use official Quaternius source page and pack licence as final evidence | Inspect official pack page/archive, skeleton and topology; test animations and facial detail |
+| [Realistic Wizard — hrudmy](https://hrudmy.itch.io/wizard-rigged-3d-character) | A more detailed realistic character with 12 clips, humanoid skeleton and PBR textures | Creator page says free for commercial projects; this is not enough to assume CC0 or redistribution permission | External-only until exact licence and rehosting rights are verified; test the GLB and animation clips before recommending |
+| [Quaternius Character Animation Library](https://quaternius.com) | Potential matching animation source for Quaternius humanoid characters | Verify exact source pack and licence per release | Do not infer individual character animation coverage from pack-level counts |
+
+The current hosted starter set has four KayKit adventurer character models, but that does not satisfy a broad, high-quality human/NPC library. Character expansion should prioritise consistent rigs, usable face detail, expressive silhouettes, animation variety and retargeting. Avoid filling the category with dozens of near-identical low-detail models just to inflate totals.
+
+## Admission and quality gates
+
+1. Capture exact publisher page, creator, release/version, source commit or archive hash, and licence evidence.
+2. Determine whether the asset can be mirrored and redistributed. A free download or commercial-use statement alone is not blanket rehosting permission.
+3. Record archive size and inspect contents before downloading large packs.
+4. Generate a real preview for each admitted asset; 3D models need interactive preview, and animation-bearing models need verified playback.
+5. Optimise only derivatives. Preserve original hashes and validate geometry, skeleton, skin weights, animation clips, materials and dependencies.
+6. Test the selected set together in a sample campus scene and on the intended mobile target.
+7. Promote only validated items into the hosted catalogue. External candidates remain visibly external and must not be included in hosted asset totals.
