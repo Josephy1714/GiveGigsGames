@@ -1,94 +1,155 @@
-# Game-ready asset selection and delivery standard
+# Game-ready asset selection, integration, physics and delivery standard
 
-This standard applies whenever a connected coding agent uses GiveGigs Asset Hub to create or upgrade a game. The goal is a coherent, polished, mobile-capable game build—not a pile of unrelated asset files.
+This is a mandatory quality gate for every game or interactive 3D project built with GiveGigs Asset Hub. A successful compile is not success. The delivered scene must visibly and verifiably use real, approved Asset Hub assets, behave correctly in the target engine, and meet the stated quality/performance target.
 
-## 1. Understand the game before selecting assets
+## 0. Non-negotiable acceptance rules
 
-Inspect the existing repository, engine, art direction, target devices, camera, scale, scene composition, current asset budget and existing licences. Reuse known project decisions. Do not ask the developer to repeat information already present in the conversation or project.
+- **Use real assets, not shape-made substitutes.** If a suitable approved Asset Hub character, building, vehicle, prop, environment or animation exists, fetch and integrate that actual asset. Do not replace it with boxes, capsules, cylinders, spheres, stick figures, primitive mannequins, procedural silhouettes or hand-drawn stand-ins.
+- Primitive geometry is allowed only for invisible collision volumes, debug visualisation, temporary greyboxing explicitly requested by the developer, or tiny incidental effects that are not substitutes for catalogue assets. Remove all visible greybox/proxy content before delivery.
+- A character is not integrated merely because a capsule, skeleton-driven proxy, billboard or placeholder appears on screen. The actual imported character mesh, materials, skin weights and intended rig must render in the running game. If the source mesh fails, diagnose and fix it or report the character as blocked; never hide the failure behind a proxy.
+- Asset Hub previews, catalogue thumbnails, manifests and download links are not integration. The actual licensed files and dependencies must be present in the game workspace and referenced by the running scene.
+- Do not claim "all assets used" or "game ready" without an asset-ID-to-scene-object audit and runtime evidence.
+- Preserve existing working scenes, camera choreography, UI, controls and gameplay unless the requested change requires modifying them.
 
-Default to autonomous curation only when the developer explicitly authorises it. Otherwise present a concise previewable shortlist and wait for approval.
+## 1. Inspect the project and define a real asset bill of materials
 
-## 2. Environment and architecture quality
+Inspect the repository, engine/version, rendering pipeline, scene graph, camera, input, physics, navigation, platform, current asset references and build/test scripts. Inspect the task/conversation for established style and constraints.
 
-For campus, school, university, hospital, mall, city or other built environments, search specifically for complete architectural assets and modular building kits—not only HDRIs, textures, tiny-town sprites or unrelated props.
+Create an internal asset bill of materials grouped by actual scene role:
+- player and NPC characters, rigs, facial assets and animation clips;
+- campus/city/buildings/interiors/terrain/roads/landscaping;
+- furniture, vehicles, interactable props and set dressing;
+- materials, textures, decals, lighting, VFX, UI, audio and ambient content as required.
 
-Prioritise:
-- recognisable building silhouettes, believable proportions, entrances, windows, roofs, stairs, corridors and rooflines;
-- modular building sets with matching trim, doors, windows, walls, floors, stairs, railings and roof pieces;
-- coherent campus/city scene kits with multiple buildings, paths, courtyards, landscaping, street furniture and lighting;
-- consistent scale, pivot/origin conventions, texel density, material response and art direction;
-- useful interior/exterior variants where the game needs them.
+Search Asset Hub by specific role and inspect each candidate's full record, manifest, dependencies, source, licence, file formats, dimensions, skeleton and animation details. Use developer-approved IDs or explicit autonomous-selection authority. A broad search result is not a reason to download the whole library. Prefer the smallest coherent set that actually fulfils the scene.
 
-A panoramic HDRI or a photograph is not a substitute for a walkable 3D environment. A single isolated building is not a campus kit. If no complete licensed campus kit exists, combine compatible modular architecture and environment pieces, then assemble a coherent scene; clearly distinguish authored composition from a ready-made pack.
+Before coding, record asset IDs and intended scene roles. After coding, reconcile each selected ID against a real imported file and a live scene reference. Every omitted candidate must have a reason (licence, incompatibility, quality, duplication or scope).
 
-Use the imported University of Nairobi campus GLB in this repository as a quality and composition reference when it is present in the active project. Do not copy it into unrelated games automatically or modify its source asset.
+## 2. Actual asset retrieval and integration
 
-## 3. Character quality
+- Retrieve the actual source files through the approved Asset Hub fetch mechanism or another publisher-authorised route. Fetch every required buffer, texture, material dependency and animation file.
+- Resolve glTF external buffers and textures; preserve relative paths. Validate file hashes and sizes when available.
+- Keep immutable originals separate from generated/optimised derivatives. Never destructively overwrite source files.
+- Import through the target engine's supported importer. Configure material maps, colour space, normals, tangents, alpha mode, shader, texture filtering, mipmaps, scale, forward axis, pivot and animation import settings.
+- Instantiate the imported model in the actual gameplay scene, not only a test page or asset preview.
+- Use actual mesh instances/prefabs for visible architecture, characters and props. Do not replace complex imported objects with primitive geometry because import or material setup is inconvenient.
+- Preserve attribution and licence records in the project. Do not redistribute or mirror assets beyond their exact licence permissions.
 
-Prefer complete game-ready characters with:
-- clean topology and sensible deformation loops;
-- a usable humanoid skeleton, consistent bone naming and skin weights;
-- facial features and readable silhouettes at gameplay camera distance;
-- PBR materials and controlled texture resolution;
-- idle, walk, run, turn, jump, hit/react and other task-relevant animation clips;
-- root-motion/in-place behaviour documented and tested;
-- retargeting compatibility and a clear scale/orientation convention.
+## 3. Character rigging, skinning and animation
 
-Do not mistake a static character thumbnail or pack-level animation count for proof that an individual model contains playable clips. Inspect the actual GLB/FBX, enumerate animation tracks, test playback, and report missing clips. Preserve facial rig, skeleton hierarchy, skin weights and animation tracks during optimisation.
+For every character, inspect the real imported mesh and:
+- skeleton/armature hierarchy, bone count/names, root/hips, bind/rest pose, skin weights, inverse bind matrices, mesh-to-skeleton binding;
+- mesh visibility, submeshes, material slots, facial mesh/rig, morph targets/blend shapes;
+- animation clips, duration, tracks, target node names, root-motion translation/rotation and in-place movement;
+- scale, orientation, origin, foot contact and expected height.
 
-When the visual brief calls for realistic or high-detail characters, do not silently substitute simple low-poly characters. Offer style-matched options and label the trade-off honestly.
+Rules:
+1. Preserve a valid source rig, skin weights, bind pose and facial features. Do not replace the mesh or skeleton with a procedural character.
+2. Retarget only after confirming source and target bone mappings. Correct rest pose, root/hips, limb axes, bone roll, scale and root motion. Use the engine's native retargeting tools or a reproducible Blender pipeline.
+3. For unrigged humanoids, use a genuinely available licensed auto-rig tool. Validate weights and deformation on shoulders, elbows, wrists, hips, knees, ankles, neck and fingers. If unavailable or unsuccessful, report it; do not fake rigging.
+4. Build input-driven animation state machines/blend trees for the clips that actually exist: idle, walk, run, turn, jump/fall/land, interaction and game-specific states. Do not invent clip names or claim clips that are absent.
+5. Test every transition in the running game. Check foot sliding, foot penetration, root drift, T-pose, snapping, twisting, floating, scale changes and animation freeze.
+6. Verify the rendered character is the imported skinned mesh. A skeleton-driven proxy is not acceptable as the final player character.
 
-## 4. Agent selection and scene composition
+## 4. Collision, physics, navigation and clipping prevention
 
-Search by role, not just broad keywords. Build a coherent asset set: architecture + modular pieces + terrain/landscaping + props + characters + rigs/animations + materials + lighting + VFX + audio as required.
+Visible meshes and physical collision are separate systems. Every solid environment object and gameplay-relevant prop must receive appropriate collision; visual geometry alone does not stop the player from passing through it.
 
-Prefer assets from the same creator/pack or compatible art direction. Check scale and materials in the actual target engine. Use one strong hero asset where it matters, then lighter supporting assets. Avoid duplicate props, mismatched art styles, inconsistent proportions and unnecessary pack imports.
+### Collision authoring
+- Create simple, efficient collision proxies that closely fit the actual imported asset: convex hulls, compound convex shapes, capsules, boxes or engine-native static triangle meshes as appropriate. Collision primitives are allowed because they are invisible physics shapes, not visual replacements.
+- Buildings need collision on exterior walls, foundations, columns, stairs/ramps, railings where physically relevant, and solid boundaries. Doors/openings must remain passable only where intended.
+- Floors, roads, platforms and terrain need continuous walkable collision with no gaps, floating seams or excessive slopes.
+- Props need collision according to their gameplay role: solid, trigger, interactable, or intentionally non-colliding. Set collision layers/masks deliberately.
+- Use static concave/triangle-mesh collision for static architecture only when supported and efficient; use convex/compound shapes for moving rigid bodies. Never attach a dynamic rigid body to an unsupported concave mesh.
+- Set physics materials (friction, restitution) and mass/inertia sensibly. Avoid invisible oversized boxes that block legitimate paths.
 
-Before integration, inspect full manifests, exact licence, provenance, dependencies, formats, file sizes and compatibility. Hosted files must meet the admission policy. External-only resources must remain external unless redistribution is explicitly permitted.
+### Character movement
+- Use a controller/capsule or character-body collision shape sized to the actual imported character's proportions, aligned to feet and root. Keep the visible mesh and collider transforms synchronised.
+- Use swept movement, shape casts, capsule casts or the engine's character controller so fast movement cannot tunnel through thin walls.
+- Resolve collisions before applying final movement; handle slopes, steps, ledges, grounding, gravity, jumping and moving platforms correctly.
+- Prevent the player from entering buildings, walls, furniture, props, terrain and other characters unless the game explicitly permits it.
+- Avoid collider/mesh mismatch: no feet below ground, floating collider, invisible wall far from visible geometry, or character blocked by its own collider.
+- Configure NPC/character avoidance or collision response to prevent characters occupying the same space where required.
 
-## 5. Optimisation and mobile budgets
+### Runtime collision QA
+- Test walking and running directly into every major wall/building boundary, around corners, against props, on stairs/ramps, at doors and along terrain seams.
+- Test high-speed movement and jumping against thin geometry for tunnelling.
+- Test both directions across every doorway and narrow passage.
+- Verify floor grounding, no falling through terrain, no getting trapped, no passing through objects and no unintended invisible barriers.
+- Use raycasts/shape casts/overlap tests and debug collision visualisation during development; turn off debug visuals in release builds.
+- Check navmesh/pathfinding only over genuinely walkable surfaces and ensure agents cannot route through walls.
+- Add automated smoke tests where possible for spawn location, ground contact, wall blocking, doorway traversal and object overlap.
+- Do not deliver if the player visibly walks through solid buildings or props. Fix collision geometry, layers, controller logic or physics settings and repeat the tests.
 
-Optimise copies; preserve source files and record source and processed hashes, tools, settings and changes.
+## 5. Asset optimisation: smallest practical size without visible or functional damage
 
-- Prefer GLB/glTF for runtime 3D where supported.
-- Use mesh compression (e.g. Meshopt or Draco) only when the target engine supports it and the result is validated.
-- Resize textures by visual importance; default to 1K, use 2K selectively, and avoid oversized 4K textures on mobile.
-- Use KTX2/Basis texture compression when the engine pipeline supports it.
-- Remove unused materials, duplicate geometry, hidden objects and unreferenced textures; preserve required dependencies.
-- Create LODs for large scenes and distant architecture; use instancing for repeated trees, lamps, windows and props.
-- Use baked lighting/lightmaps where appropriate; avoid excessive real-time shadows, transparent overdraw and draw calls.
-- Compress audio to suitable runtime formats and stream long music/ambience rather than loading everything into memory.
-- Lazy-load distant/optional scene content and use texture/asset atlases where appropriate.
+Optimise for the actual target device and scene, not for a headline file-size number. Preserve the original and compare before/after quality. Never destroy mesh detail, facial identity, skinning, animation or texture readability merely to hit an arbitrary size.
 
-The current hosted library defaults (2 MB per file, 8 MB per asset) are admission defaults, not permission to damage assets. Do not break a rig, animation, dependency graph or visual quality to hit a budget. If a quality asset cannot safely fit, keep it external or request approval for a documented exception.
+### Geometry
+- Remove unreferenced/hidden meshes, duplicate vertices/materials, unused nodes and redundant data only after checking scene references.
+- Use mesh simplification/decimation with measured error thresholds; preserve silhouette, facial landmarks, fingers, thin architectural details, UV seams, hard edges and deformation loops.
+- Generate LODs by screen-space importance: high detail near camera, progressively lighter distant meshes. Test LOD transitions for popping and silhouette loss.
+- Use instancing/batching for repeated trees, lamps, windows, benches and other identical props where engine semantics allow.
+- Prefer Meshopt or Draco compression only if the runtime supports it and decode/render quality is verified.
+- Avoid excessive draw calls and material fragmentation; atlas compatible materials where this does not damage texture quality or UVs.
 
-## 6. Preview and validation are mandatory
+### Textures and materials
+- Inspect actual texture dimensions, channels, formats, alpha, colour space and usage before conversion.
+- Resize by texel density and screen-space needs; use 1K as a sensible mobile default, 2K for hero characters/large close-up surfaces when justified, and 4K only when visibly necessary and device budget permits.
+- Use KTX2/Basis or platform-native GPU texture compression when the engine supports it. Generate mipmaps and preserve normal-map/data-map correctness.
+- Pack ORM maps only when the target shader convention supports it. Preserve alpha and correct sRGB/linear handling.
+- Remove unused texture maps/materials, not maps required for appearance or animation.
+- Verify roughness, metallic, normal, occlusion, base colour, transparency and emissive appearance after conversion.
 
-Every catalogue item must have a useful visual preview. Use a static image for still assets, interactive orbit/zoom for 3D models, playable controls for animation-capable models, a real video player for video, an audio player for audio, and an animated preview for GIF/WebP/video effects where available. A text-only fallback is not an acceptable preview when a visual derivative exists.
+### Animation, audio and packaging
+- Preserve animation tracks, skeleton hierarchy, morph targets and root motion. Compress animation curves only within validated tolerances.
+- Stream or compress long audio; avoid decoding large unused files at startup.
+- Lazy-load distant/optional assets; use sensible preload groups for the first playable scene.
+- Use modern compression (Brotli/Gzip at hosting layer where available) and cache immutable assets. Keep source maps/dev-only files out of production packages where appropriate.
+- Measure total initial download, total package size, peak memory, GPU texture memory, draw calls, triangles and frame time.
 
-For every selected 3D model, validate:
-- model loads in the target engine and browser preview;
-- geometry, materials, textures, scale, orientation and pivots are correct;
-- animation names and playback work where animation tracks exist;
-- dependencies resolve and no console/network errors occur;
-- mobile memory and frame-time impact are acceptable.
+### Required optimisation report
+For each asset, record original size, optimised size, percentage reduction, operations/tool versions/settings, quality checks, and any trade-offs. Measure rather than estimate. If no safe reduction is possible, retain the original. Keep high-quality hero assets intact where visual inspection shows further reduction would be harmful.
 
-Capture screenshots or short recordings of the actual target scene. A successful build or deployment status alone is not visual verification.
+## 6. Scene assembly and visual quality
 
-## 7. Play Store-quality delivery gate
+- Place assets using real-world or project-consistent scale. Ensure feet sit on the ground, buildings rest on foundations, doors align with openings and props do not float or intersect.
+- Compose believable routes and sightlines. Ensure the player can reach intended spaces and cannot cross solid boundaries.
+- Use lighting, shadows, fog, post-processing and materials consistently; avoid overdraw and expensive real-time shadows on mobile.
+- Do not use a giant plane or primitive boxes to impersonate a campus, street, building or character when actual catalogue assets are available.
+- Check object intersections and floating/embedded geometry visually and with bounds/overlap tests.
+- Keep the art direction coherent across environment, characters, props and UI.
 
-Before calling a game build complete, verify:
-- a coherent visual identity and polished opening/menu/loading flow;
-- responsive mobile controls, safe areas, readable UI and correct aspect ratios;
-- stable frame pacing on a representative mobile device or documented emulator profile;
-- memory, texture and package-size budgets;
-- no missing assets, broken links, console errors, stuck loading states or placeholder content;
-- audio levels, pause/resume, focus loss and lifecycle behaviour;
-- gameplay loop, progression, failure/retry and save behaviour;
-- Android build/signing configuration, permissions, app icon, splash screen and store-ready screenshots where requested.
+## 7. Performance and device budgets
 
-Run the project's tests, production build and available device/browser checks. Report exactly what was tested, on which target, and what remains unverified. Never claim Play Store readiness solely from a successful web deployment.
+Profile on the actual target or a documented representative emulator. Measure startup time, first playable time, frame time/FPS, memory, texture memory, draw calls, triangle count and network transfer. Set budgets based on target device and scene complexity. Prefer scalable quality settings, adaptive LOD and staged loading over destructive asset degradation.
 
-## 8. Required completion report
+Do not claim mobile optimisation without a mobile profile or device test. Report any unavailable device test honestly.
 
-Report the selected asset IDs, role of each asset, exact source/licence, files and dependencies integrated, before/after sizes, optimisation steps, animation validation, screenshots/test results, performance observations and remaining risks. Show the code diff and do not commit or push unless separately authorised.
+## 8. Evidence-based verification gate
+
+Run install, lint, unit/integration tests, production build and launch the actual game. Verify:
+- actual imported Asset Hub models render in the target scene with correct materials and textures;
+- actual character meshes, rigs and animation clips are used and visibly animate;
+- all major architecture/props have appropriate collision and the player cannot pass through them;
+- floor grounding, doors, stairs, slopes, jumping and fast movement work;
+- no missing files, broken dependencies, console/runtime/network errors or stuck loaders;
+- mobile controls, camera and UI work;
+- performance and download/memory budgets are measured;
+- source/licence attribution is complete.
+
+Capture screenshots of the running game from useful angles, plus a short recording where supported. Capture a collision-debug screenshot during QA if possible. Fix issues and repeat. A compile, deployment, catalogue preview or proxy character does not pass this gate.
+
+## 9. Completion report
+
+Report:
+- each Asset Hub asset ID, name, source, exact licence and actual scene role;
+- which actual files/dependencies were fetched and integrated;
+- character mesh/rig/clip inspection and animation states tested;
+- collision strategy and wall/door/ground/prop tests performed;
+- original and optimised sizes, reduction percentages and quality checks;
+- build/test/runtime/device results and screenshots;
+- any asset not used and the precise reason;
+- unresolved defects and what remains unverified.
+
+Never label a proxy, greybox, unrigged mesh, untested collision system or unverified build as complete.
