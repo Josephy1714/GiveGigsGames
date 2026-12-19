@@ -104,7 +104,7 @@ Deno.serve(async req=>{
    const video=/^(mp4|webm|mov|m4v)$/.test(ext);
    const audio=/^(mp3|wav|ogg|m4a|aac|flac)$/.test(ext);
    const animationNames=Array.isArray(a.metadata?.animations)?a.metadata.animations.map((v:any)=>typeof v==="string"?v:String(v?.name||"")).filter(Boolean):[];
-   const modelPreviewUrl=model?(provider==="Vinish.Dev"?Deno.env.get("SUPABASE_URL")!+"/functions/v1/asset-catalog?file="+encodeURIComponent(a.id):directFileUrl):null;
+   const modelPreviewUrl=model?(a.storage_path?directFileUrl:provider==="Vinish.Dev"?Deno.env.get("SUPABASE_URL")!+"/functions/v1/asset-catalog?file="+encodeURIComponent(a.id):directFileUrl):null;
    return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,previewModelUrl:modelPreviewUrl,previewVideoUrl:video?directFileUrl:null,previewAudioUrl:audio?directFileUrl:null,animationNames,downloadUrl:directFileUrl,source:{name:provider||"External provider",url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:[record],fileRecords:[record],delivery:{type:a.metadata?.hosting||"external-direct-file",totalSizeBytes:hasSize?size:null,sizeStatus:hasSize?"catalogued_bytes":"unverified",fileCount:1},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
   }
   if(provider==="Wikimedia Commons"){
