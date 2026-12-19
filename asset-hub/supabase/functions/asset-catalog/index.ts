@@ -80,7 +80,7 @@ Deno.serve(async req=>{
  const id=u.searchParams.get("id");
 
  if(id){
-  const {data:a,error}=await db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,redistribution_allowed,attribution_required,attribution_text,availability_status,metadata,last_verified_at").eq("id",id).maybeSingle();
+  const {data:a,error}=await db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,redistribution_allowed,attribution_required,attribution_text,availability_status,metadata,storage_bucket,storage_path,file_size_bytes,sha256,download_status,last_verified_at").eq("id",id).maybeSingle();
   if(error||!a||a.availability_status!=="active")return json({error:"Asset not found or unavailable"},404);
   const provider=String(a.metadata?.provider||"");
   if(provider==="Kenney"||provider==="Kenney Audio File"){
