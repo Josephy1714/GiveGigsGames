@@ -430,6 +430,99 @@
       },
       "status": "workflow-integration-only",
       "notes": "Do not scrape, mirror or redistribute Mixamo character/animation files. Offer a documented user workflow and link to the service; verify current Adobe terms before any integration."
+    },
+    {
+      "id": "vinish-dev-cc-by",
+      "name": "Vinish.Dev CC BY 4.0 3D Library",
+      "publisher": "Vinish.Dev",
+      "sourcePage": "https://vinish.dev/free-3d-models/",
+      "description": "Official creator library of campus scenes, school buildings, school interiors, rigged human characters, base bodies and humanoid animation collections.",
+      "mediaTypes": [
+        "3d"
+      ],
+      "categories": [
+        "buildings",
+        "environments",
+        "characters",
+        "animation"
+      ],
+      "license": {
+        "name": "CC BY 4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "evidenceUrl": "https://vinish.dev/free-3d-models/public-place-scenes/university-campus",
+        "redistributionVerified": true,
+        "attributionRequired": true
+      },
+      "status": "catalogued-60-direct-glb-assets",
+      "notes": "60 direct GLB assets catalogued from official pages. Each record carries its own source page, preview image, direct GLB URL and CC BY attribution. Vinish GLB hosting restricts browser CORS to vinish.dev, so interactive previews use the Asset Hub's allowlisted CORS proxy. Binary mirroring is not yet complete."
+    },
+    {
+      "id": "quaternius-architecture",
+      "name": "Quaternius CC0 Architecture and Environment Packs",
+      "publisher": "Quaternius",
+      "sourcePage": "https://quaternius.com/packs/",
+      "description": "CC0 building, modular city and street packs for coherent architecture and environment assembly.",
+      "mediaTypes": [
+        "3d",
+        "pack"
+      ],
+      "categories": [
+        "buildings",
+        "roads",
+        "environments"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://quaternius.com/packs/buildings.html",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "status": "catalogued-4-packs-external-pending-extraction",
+      "notes": "Four official CC0 packs catalogued with preview imagery. Source pack binaries still require extraction, file manifest, per-file size checks and mobile curation before hosting."
+    },
+    {
+      "id": "kinemiq-free-game-animations",
+      "name": "KinemIQ Free CC0 Game Animations",
+      "publisher": "KinemIQ",
+      "sourcePage": "https://github.com/Kinemiq/free-game-animations",
+      "description": "35 humanoid animations on a shared 66-bone skeleton, plus mannequin; downloadable GLB and FBX archives.",
+      "mediaTypes": [
+        "3d",
+        "animation",
+        "pack"
+      ],
+      "categories": [
+        "characters",
+        "animation"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://github.com/Kinemiq/free-game-animations/blob/main/LICENSE",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "status": "catalogued-1-pack-external-pending-extraction",
+      "notes": "Official v1.0 release has a 2,224,141-byte GLB ZIP and 2,590,904-byte FBX ZIP. Catalogue record points to the GLB archive; individual clips must be extracted and validated before playable preview."
+    },
+    {
+      "id": "hrudmy-realistic-wizard",
+      "name": "Hrudmy Realistic Wizard Character",
+      "publisher": "Hrudmy",
+      "sourcePage": "https://hrudmy.itch.io/wizard-rigged-3d-character",
+      "description": "Creator-described realistic rigged wizard character with animated preview.",
+      "mediaType": "3d",
+      "category": "characters",
+      "license": {
+        "name": "Free for commercial projects — redistribution not verified",
+        "url": "https://hrudmy.itch.io/wizard-rigged-3d-character",
+        "evidenceUrl": "https://hrudmy.itch.io/wizard-rigged-3d-character",
+        "redistributionVerified": false,
+        "attributionRequired": true
+      },
+      "status": "external-only-rights-review",
+      "notes": "Listed for discovery and preview only. Do not mirror or host model files until the creator's redistribution terms are verified. The catalogue uses the creator's animated GIF preview."
     }
   ]
 }
