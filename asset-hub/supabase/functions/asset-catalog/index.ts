@@ -97,7 +97,7 @@ Deno.serve(async req=>{
   const directFileUrl=a.storage_bucket&&a.storage_path?db.storage.from(a.storage_bucket).getPublicUrl(a.storage_path).data.publicUrl:String(a.metadata?.file_url||"");
   if(directFileUrl && /^https:\/\//i.test(directFileUrl)){
    const directPath=String(a.metadata?.mirror_file_path||a.metadata?.filename||a.name||"asset");
-   const size=Number(a.metadata?.size_bytes),hasSize=a.metadata?.size_bytes!==null&&a.metadata?.size_bytes!==undefined&&Number.isFinite(size)&&size>=0;
+   const size=Number(a.file_size_bytes??a.metadata?.size_bytes),hasSize=(a.file_size_bytes!==null&&a.file_size_bytes!==undefined)|| (a.metadata?.size_bytes!==null&&a.metadata?.size_bytes!==undefined&&Number.isFinite(size)&&size>=0);
    const record:FileRecord={path:directPath,url:directFileUrl,sizeBytes:hasSize?size:null,md5:null,role:"file"};
    const ext=(directFileUrl.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i)?.[1]||String(a.metadata?.format||"")).toLowerCase();
    const model=/^(glb|gltf)$/.test(ext);
