@@ -31,6 +31,8 @@ Offer the developer two clear modes when the choice has not already been made:
 
 A developer may set different modes by category (for example, approve characters but let the agent choose ambient sound).
 
+**Autonomous-selection intent:** when the developer explicitly says to build/create the game and "choose the best assets", "pick the best ones", or equivalent, treat that as permission for the agent to curate and select assets autonomously within the stated project brief. Do not interrupt the build to request approval for every ordinary asset. Still inspect licences, technical fit and dependencies, disclose selected IDs and trade-offs, and stop for unclear rights, material costs or consequential scope changes.
+
 ## Candidate discovery and evaluation
 
 Use search_assets to find candidates. Then inspect each serious candidate with get_asset, get_asset_manifest and get_attribution.
