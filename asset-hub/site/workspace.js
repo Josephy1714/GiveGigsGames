@@ -106,15 +106,15 @@ window.openDetails=async function(asset){
     const preview=byId("modal-preview");
     const records=Array.isArray(detail.fileRecords)?detail.fileRecords:[];
     const mediaType=String(detail.mediaType||asset.mediaType||"").toLowerCase();
-    const candidates=records.map(file=>({file,url:String(file.url||file.downloadUrl||""),path:String(file.path||file.filename||"")})).filter(x=>/^https?:\\/\\//i.test(x.url));
-    const isModel=x=>/\\.(glb|gltf)(?:$|[?#])/i.test(x.url)||/\\.(glb|gltf)$/i.test(x.path);
-    const isVideo=x=>/\\.(mp4|webm|mov)(?:$|[?#])/i.test(x.url)||/\\.(mp4|webm|mov)$/i.test(x.path);
-    const isGif=x=>/\\.gif(?:$|[?#])/i.test(x.url)||/\\.gif$/i.test(x.path);
+    const candidates=records.map(file=>({file,url:String(file.url||file.downloadUrl||""),path:String(file.path||file.filename||"")})).filter(x=>/^https?:\/\//i.test(x.url));
+    const isModel=x=>/\.(glb|gltf)(?:$|[?#])/i.test(x.url)||/\.(glb|gltf)$/i.test(x.path);
+    const isVideo=x=>/\.(mp4|webm|mov)(?:$|[?#])/i.test(x.url)||/\.(mp4|webm|mov)$/i.test(x.path);
+    const isGif=x=>/\.gif(?:$|[?#])/i.test(x.url)||/\.gif$/i.test(x.path);
     const model=candidates.find(isModel);
     const modelUrl=detail.previewModelUrl||model?.url||detail.animationPreviewUrl||null;
     const video=candidates.find(isVideo);
     const gif=candidates.find(isGif);
-    const audioUrl=mediaType==="audio"?(candidates.find(x=>/\\.(mp3|wav|ogg|m4a|aac)(?:$|[?#])/i.test(x.url)||/\\.(mp3|wav|ogg|m4a|aac)$/i.test(x.path))?.url||null):null;
+    const audioUrl=mediaType==="audio"?(candidates.find(x=>/\.(mp3|wav|ogg|m4a|aac)(?:$|[?#])/i.test(x.url)||/\.(mp3|wav|ogg|m4a|aac)$/i.test(x.path))?.url||null):null;
     const safeUrl=value=>String(value||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
     const oldTools=byId("viewer-tools");if(oldTools)oldTools.remove();
     if(audioUrl){
@@ -141,7 +141,6 @@ window.openDetails=async function(asset){
     if(credit&&detail.source?.url)credit.innerHTML='SOURCE · <a href="'+detail.source.url+'" target="_blank" rel="noopener">Poly Haven original asset</a><br>Licence: <a href="'+(detail.license?.url||"#")+'" target="_blank" rel="noopener">'+(detail.license?.name||"Licence details")+'</a>';
     const files=byId("modal-files");
     const fmtBytes=value=>value===null||value===undefined||!Number.isFinite(Number(value))?"Size unverified":Number(value)===0?"0 B":Number(value)<1024?Number(value)+" B":Number(value)<1048576?(Number(value)/1024).toFixed(Number(value)<10240?1:0)+" KB":(Number(value)/1048576).toFixed(2)+" MB";
-    const records=Array.isArray(detail.fileRecords)?detail.fileRecords:[];
     const known=records.length>0&&records.every(f=>f.sizeBytes!==null&&f.sizeBytes!==undefined&&Number.isFinite(Number(f.sizeBytes)));
     const total=detail.delivery?.totalSizeBytes;
     const meta=byId("modal-meta");
