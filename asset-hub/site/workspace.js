@@ -109,7 +109,9 @@ document.addEventListener("DOMContentLoaded",()=>{
 const catalogApi=window.GIVEGIGS_ASSET_HUB_CATALOG_API_URL||"";
 const originalLiveOpen=window.openDetails;
 window.openDetails=async function(asset){
-  originalLiveOpen(asset);
+  // Remote catalogue assets resolve their real preview URL from the live manifest.
+  // Do not let the legacy renderer request a guessed relative filename first.
+  originalLiveOpen(asset&&asset.id?{...asset,files:[]}:asset);
   if(!asset||!asset.id||!catalogApi)return;
   const description=byId("modal-description");
   if(description)description.textContent="Loading provider manifest and interactive preview…";
