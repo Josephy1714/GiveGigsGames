@@ -1,3 +1,4 @@
+(()=>{
 const assetRoot=new URL("./",window.location.href).href;
 const assetFile=p=>assetRoot+p.split("/").map(encodeURIComponent).join("/");
 const byId=id=>document.getElementById(id);
@@ -172,3 +173,5 @@ window.openDetails=async function(asset){
     }
   }catch(error){if(description)description.textContent="Live preview details unavailable: "+error.message}
 };
+
+})();
