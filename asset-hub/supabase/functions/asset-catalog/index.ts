@@ -20,7 +20,7 @@ function flattenFiles(node:any,prefix:string[]=[],out:FileRecord[]=[]):FileRecor
 async function resolvePackPreview(sourceUrl:string):Promise<string|null>{
  try{
   const source=new URL(sourceUrl);
-  const allowed=["quaternius.com","www.quaternius.com","polyyai.itch.io","itch.io","github.com","www.github.com"];
+  const allowed=["quaternius.com","www.quaternius.com","polyyai.itch.io","itch.io","github.com","www.github.com","gobkit.com","vinish.dev","www.vinish.dev","models.vinish.dev","characters.vinish.dev","locations.vinish.dev","models.vinish.dev","characters.vinish.dev"];
   if(!allowed.includes(source.hostname))return null;
   const response=await fetch(source.toString(),{headers:{"User-Agent":"GiveGigsAssetHub/1.0 (preview metadata; https://github.com/Josephy1714/GiveGigsGames)","Accept":"text/html"},signal:AbortSignal.timeout(7000),redirect:"follow"});
   if(!response.ok)return null;
@@ -58,13 +58,33 @@ async function wikimediaFile(a:any){
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers});
  if(req.method!=="GET")return json({error:"GET required"},405);
- const u=new URL(req.url),id=u.searchParams.get("id");
+ const u=new URL(req.url),fileId=u.searchParams.get("file");
+ if(fileId){
+  const {data:asset,error}=await db.from("asset_hub_assets").select("metadata,availability_status").eq("id",fileId).maybeSingle();
+  if(error||!asset||asset.availability_status!=="active"||String(asset.metadata?.provider||"")!=="Vinish.Dev")return json({error:"Preview file not found"},404);
+  const fileUrl=String(asset.metadata?.file_url||"");
+  let upstream:URL;
+  try{upstream=new URL(fileUrl);}catch{return json({error:"Invalid preview source"},400);}
+  const allowedHosts=["locations.vinish.dev","vinish-models.pages.dev","models.vinish.dev","characters.vinish.dev"];
+  if(upstream.protocol!=="https:"||!allowedHosts.includes(upstream.hostname)||!upstream.pathname.toLowerCase().endsWith(".glb"))return json({error:"Preview source is not allowed"},403);
+  try{
+   const response=await fetch(upstream.toString(),{headers:{"User-Agent":"GiveGigsAssetHub/1.0 (preview proxy)","Accept":"model/gltf-binary,application/octet-stream"},signal:AbortSignal.timeout(45000),redirect:"follow"});
+   if(!response.ok||!response.body)return json({error:"Preview source unavailable",providerStatus:response.status},502);
+   const finalUrl=new URL(response.url||upstream.toString());
+   if(finalUrl.protocol!=="https:"||!allowedHosts.includes(finalUrl.hostname))return json({error:"Preview redirect left the approved provider hosts"},502);
+   const responseHeaders=new Headers({"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Allow-Headers":"content-type","Cross-Origin-Resource-Policy":"cross-origin","Cache-Control":"public, max-age=3600, stale-while-revalidate=86400","Content-Type":"model/gltf-binary","Content-Disposition":"inline"});
+   const length=response.headers.get("content-length");if(length)responseHeaders.set("Content-Length",length);
+   return new Response(response.body,{status:200,headers:responseHeaders});
+  }catch(error){return json({error:"Preview proxy failed",detail:String((error as Error)?.message||error)},502);}
+ }
+ const id=u.searchParams.get("id");
+
  if(id){
   const {data:a,error}=await db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,redistribution_allowed,attribution_required,attribution_text,availability_status,metadata,last_verified_at").eq("id",id).maybeSingle();
   if(error||!a||a.availability_status!=="active")return json({error:"Asset not found or unavailable"},404);
   const provider=String(a.metadata?.provider||"");
   if(provider==="Kenney"||provider==="Kenney Audio File"){
-   const size=Number(a.metadata?.size_bytes),hasSize=Number.isFinite(size)&&size>=0;
+   const size=Number(a.metadata?.size_bytes),hasSize=a.metadata?.size_bytes!==null&&a.metadata?.size_bytes!==undefined&&Number.isFinite(size)&&size>=0;
    const fileUrl=String(a.metadata?.file_url||a.download_url||"");
    const record:FileRecord={path:String(a.metadata?.mirror_file_path||a.name||"model.glb"),url:fileUrl,sizeBytes:hasSize?size:null,md5:null,role:"file"};
    const records=fileUrl?[record]:[];
@@ -84,7 +104,8 @@ Deno.serve(async req=>{
    const video=/^(mp4|webm|mov|m4v)$/.test(ext);
    const audio=/^(mp3|wav|ogg|m4a|aac|flac)$/.test(ext);
    const animationNames=Array.isArray(a.metadata?.animations)?a.metadata.animations.map((v:any)=>typeof v==="string"?v:String(v?.name||"")).filter(Boolean):[];
-   return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,previewModelUrl:model?directFileUrl:null,previewVideoUrl:video?directFileUrl:null,previewAudioUrl:audio?directFileUrl:null,animationNames,downloadUrl:directFileUrl,source:{name:provider||"External provider",url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:[record],fileRecords:[record],delivery:{type:a.metadata?.hosting||"external-direct-file",totalSizeBytes:hasSize?size:null,sizeStatus:hasSize?"catalogued_bytes":"unverified",fileCount:1},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
+   const modelPreviewUrl=model?(provider==="Vinish.Dev"?Deno.env.get("SUPABASE_URL")!+"/functions/v1/asset-catalog?file="+encodeURIComponent(a.id):directFileUrl):null;
+   return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,previewModelUrl:modelPreviewUrl,previewVideoUrl:video?directFileUrl:null,previewAudioUrl:audio?directFileUrl:null,animationNames,downloadUrl:directFileUrl,source:{name:provider||"External provider",url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:[record],fileRecords:[record],delivery:{type:a.metadata?.hosting||"external-direct-file",totalSizeBytes:hasSize?size:null,sizeStatus:hasSize?"catalogued_bytes":"unverified",fileCount:1},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
   }
   if(provider==="Wikimedia Commons"){
    let measured={fileRecords:[] as FileRecord[],totalSizeBytes:null as number|null};
@@ -105,13 +126,13 @@ Deno.serve(async req=>{
  const q=(u.searchParams.get("q")||"").trim().replace(/[%,_(),]/g," ").slice(0,100),category=u.searchParams.get("category"),media=u.searchParams.get("mediaType");
  const page=safeInt(u.searchParams.get("page"),1,1,1000),limit=safeInt(u.searchParams.get("limit"),48,1,100);
  let query=db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,attribution_required,attribution_text,redistribution_allowed,availability_status,metadata,last_seen_at,last_verified_at",{count:"exact"}).eq("availability_status","active");
- if(category)query=query.eq("category",category);
+ if(category)query=query.eq("category",category==="architecture"?"buildings":category);
  if(media)query=query.eq("media_type",media==="vfx"?"hdri":media);
  if(q)query=query.or("name.ilike.%"+q+"%,description.ilike.%"+q+"%,source_asset_id.ilike.%"+q+"%,metadata->>category_path.ilike.%"+q+"%");
  const from=(page-1)*limit;
  const {data,error,count}=await query.order("name",{ascending:true}).range(from,from+limit-1);
  if(error)return json({error:"Catalogue query failed",detail:error.message},500);
- const missingPreviews=(data||[]).filter(a=>!a.preview_url&&["KayKit","Quaternius/Polyy.AI","Polyy.AI"].includes(String(a.metadata?.provider||""))&&a.source_url).slice(0,10);
+ const missingPreviews=(data||[]).filter(a=>!a.preview_url&&["KayKit","Quaternius/Polyy.AI","Polyy.AI","Gobkit","Vinish.Dev"].includes(String(a.metadata?.provider||""))&&a.source_url).slice(0,10);
  const previewResults=await Promise.all(missingPreviews.map(async a=>({id:a.id,url:await resolvePackPreview(String(a.source_url))})));
  for(const result of previewResults){
   if(!result.url)continue;
