@@ -46,3 +46,13 @@ Preview and inspect the model after fetching. Preserve the source URL and licenc
 ## Game-ready quality standard
 
 For any game-building task, also read and follow [GAME_READY_ASSET_STANDARD.md](GAME_READY_ASSET_STANDARD.md). It defines architecture/campus asset requirements, character and animation quality, mobile optimisation, preview validation, and the Play Store-quality completion gate. Do not treat a green deployment or successful build as proof of visual or device readiness.
+
+
+## Mandatory real-asset, physics and optimisation gate
+
+For every playable game build, the full requirements in `GAME_READY_ASSET_STANDARD.md` are mandatory. In particular:
+- Actual approved Asset Hub character/environment/building/prop files must be fetched and used in the running gameplay scene. Visible primitive substitutes and skeleton-driven proxy characters are prohibited when suitable real assets exist. The actual imported character mesh must render.
+- Primitive geometry is allowed only for invisible collision shapes, debug helpers or explicitly requested temporary greyboxing. Remove greyboxing before delivery.
+- Every solid building, wall, floor, stair, ramp, terrain section and gameplay prop must have suitable collision. Test wall blocking, door traversal, stairs, slopes, ground seams, props, jumping and high-speed tunnelling. Fix all clipping and floor fall-through.
+- Preserve originals and optimise derivatives. Measure before/after file sizes and verify visual, rig and animation quality. Never damage assets to meet the default 2 MB/file or 8 MB/asset admission limits; those are not quality mandates. Keep a justified larger asset or report the constraint.
+- Run the actual game and capture runtime evidence. A build or deployment pass is not proof of asset integration, collision or visual quality.
