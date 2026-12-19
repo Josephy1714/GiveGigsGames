@@ -4,6 +4,17 @@ This is a discovery shortlist, not a published catalogue. Links below point to o
 
 ## Architecture and campus-like environments
 
+### Closest match to the imported University of Nairobi campus
+
+[Vinish.Dev — University Campus](https://vinish.dev/free-3d-models/public-place-scenes/university-campus) is the strongest first match found. Its scene description includes the same distinctive combination as our imported campus reference: library hall, two lecture blocks, lawn quad, fountain, glass cafe with terrace, bike racks, paths, benches, gate and car park. The publisher lists a 160 × 142 m scene, 116,154 triangles and a 2.4 MB GLB, with the quad, library, lecture block, cafe and bike racks also available as separate models. It is CC BY 4.0, so commercial use is allowed with creator credit. Treat this as a source match pending a binary/hash comparison with the already-imported project asset; do not import a duplicate blindly.
+
+[Vinish.Dev — School Buildings](https://vinish.dev/free-3d-models/school-buildings) is a particularly useful expansion: ten separate buildings including a university hall, science building, campus library, cafeteria, high school, gym hall and classroom blocks. The publisher lists 7,195–47,024 triangles and 383 KB–2.1 MB per GLB, which is a promising mobile-friendly range. CC BY 4.0; preserve the required credit.
+
+[Vinish.Dev — School Campus](https://vinish.dev/free-3d-models/public-place-scenes/school-campus) adds a complete campus-style scene with classroom blocks, sports hall, playground, basketball court, running track, bus drop-off and parking. It is CC BY 4.0 and should be reviewed as a coherent environment option.
+
+[Vinish.Dev — School Classrooms and Corridor](https://vinish.dev/free-3d-models/work-interior-scenes/school-classrooms-corridor) adds playable interior spaces: locker corridor, classrooms, science lab, staff room and hall/stage. It is CC BY 4.0; inspect the full-scene 5.9 MB model and prefer separate room modules for mobile scenes.
+
+
 | Candidate | Why it matters | Rights / format evidence | Next gate |
 |---|---|---|---|
 | [Quaternius Buildings Pack](https://quaternius.com/packs/buildings.html) | Nine standalone buildings; a first architecture category seed, though not a full campus | Publisher page lists CC0 and FBX/OBJ/Blend | Retrieve preview/archive, inspect individual building quality, convert selected models to GLB, validate size and scale |
@@ -14,6 +25,13 @@ This is a discovery shortlist, not a published catalogue. Links below point to o
 These are stylised environment packs. They can help construct a coherent playable campus, but they are not automatically a photorealistic university campus. For a result comparable to the imported University of Nairobi campus GLB, evaluate building silhouettes, windows, entrances, façade detail, rooflines, landscaping and material quality in a real scene before approval. If the visual gap is too large, keep searching for realistic architectural GLBs or create a custom campus kit rather than pretending a low-poly pack is equivalent.
 
 ## Characters and animation
+
+[Vinish.Dev — Free Rigged People](https://vinish.dev/free-3d-models/people) is a strong realistic-style starting point for everyday NPCs: eight rigged people (casual, business, builder, soldier, doctor and runner roles), 13k–16k triangles and roughly 0.75–1.2 MB each, with idle, walk and run clips. The creator lists CC BY 4.0. This is a good first test set for human characters in a campus/life game.
+
+[Vinish.Dev — 12 Rigged Base Bodies](https://vinish.dev/free-3d-models/base-bodies) provides six male and six female base bodies on one standard 65-bone skeleton, with fingers, and compatibility with 123 clips in the creator's animation library. CC BY 4.0. This can support a consistent NPC population, but clothing, face quality and customisation need inspection before it becomes the default character system.
+
+[Vinish.Dev — 123 Animation Library](https://vinish.dev/free-3d-models/animation-library) provides clips for locomotion, jumps, climbing, sitting, everyday actions, fighting, sports, dance and emotions on the same 65-bone skeleton. CC BY 4.0. Validate clip retargeting and playback on the selected characters.
+
 
 | Candidate | Why it matters | Rights / format evidence | Next gate |
 |---|---|---|---|
