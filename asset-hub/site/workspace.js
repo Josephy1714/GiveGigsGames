@@ -20,21 +20,39 @@ function addViewerControls(){
   const current=viewer;
   const select=byId("viewer-animation");
   const info=byId("viewer-info");
-  const play=()=>{if(current&&current.availableAnimations&&current.availableAnimations.length){const index=Math.max(0,Number(select.value)||0);current.animationName=current.availableAnimations[index];current.play({repetitions:Infinity});}};
-  current.addEventListener("load",()=>{
+  let loaded=false;
+  const names=()=>Array.from(current?.availableAnimations||[]);
+  const play=()=>{
+    const clips=names();
+    if(!current||!clips.length)return;
+    const index=Math.max(0,Math.min(clips.length-1,Number(select.value)||0));
+    current.animationName=clips[index];
+    current.play({repetitions:Infinity});
+    info.textContent="Playing · "+clips[index];
+    byId("viewer-play").textContent="Restart";
+  };
+  const onLoad=()=>{
+    if(loaded||viewer!==current)return;
+    loaded=true;
+    const clips=names();
+    select.innerHTML=clips.length?clips.map((name,index)=>'<option value="'+index+'">'+String(name).replace(/[&<>"]/g,"")+'</option>').join(""):'<option value="">No embedded animations</option>';
+    info.textContent=clips.length?clips.length+" embedded animation"+(clips.length===1?"":"s")+" · starting playback":"Model loaded · no embedded animation tracks";
+    if(clips.length)play();
+  };
+  current.addEventListener("load",onLoad,{once:true});
+  current.addEventListener("error",()=>{
     if(viewer!==current)return;
-    const names=Array.from(current.availableAnimations||[]);
-    select.innerHTML=names.length?names.map((name,index)=>'<option value="'+index+'">'+String(name).replace(/[&<>"]/g,"")+'</option>').join(""):'<option value="">No embedded animations</option>';
-    info.textContent=names.length?names.length+" embedded animation"+(names.length===1?"":"s")+" · playing":"Model loaded · no embedded animation tracks";
-    if(names.length)play();
+    info.textContent="Preview file failed to load";
+    byId("modal-description").textContent="The 3D preview could not be loaded. Check the source file URL and browser access.";
   },{once:true});
+  if(current.loaded)onLoad();
   current.addEventListener("error",()=>{
     if(viewer!==current)return;
     info.textContent="Preview file failed to load";
     byId("modal-description").textContent="The 3D preview could not be loaded. Check that the provider file is a public GLB/glTF URL with browser access.";
   },{once:true});
   byId("viewer-play").onclick=play;
-  byId("viewer-pause").onclick=()=>current&&current.pause();
+  byId("viewer-pause").onclick=()=>{if(current){current.pause();info.textContent="Paused";byId("viewer-play").textContent="Play";}};
   select.onchange=play;
   byId("viewer-reset").onclick=()=>current&&current.resetTurntableRotation();
   byId("viewer-spin").onchange=e=>{if(current)current.autoRotate=e.target.checked;};
