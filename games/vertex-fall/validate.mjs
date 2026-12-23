@@ -41,10 +41,10 @@ assert.match(js, /profile\.modeRecords\.daily=\{bestScore:0,bestDistance:0\}/, "
 assert.doesNotMatch(css, /fonts\.googleapis\.com/, "First boot must not depend on a third-party font request");
 assert.match(manifest, /"display"\s*:\s*"standalone"/, "PWA should launch in standalone display mode");
 assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
-assert.match(html, /production\\.css/, "Production presentation layer must be loaded");
-assert.match(productionCss, /env\\(safe-area-inset-bottom/, "Mobile controls must respect device safe areas");
+assert.match(html, /production\.css/, "Production presentation layer must be loaded");
+assert.match(productionCss, /env\(safe-area-inset-bottom/, "Mobile controls must respect device safe areas");
 assert.match(productionCss, /prefers-reduced-motion/, "Reduced-motion preferences must be respected");
-assert.match(js, /function env\\(z\\)/, "Production shaft environment renderer must exist");
+assert.match(js, /function env\(z\)/, "Production shaft environment renderer must exist");
 assert.match(js, /Sector threshold/, "Sector landmark art pass must exist");
 
 console.log("VERTEX: FALL static quality checks passed — " + ids.length + " unique UI IDs, " + new Set(referenced).size + " referenced IDs, required progression gates present.");
