@@ -16,7 +16,7 @@ const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
 assert.equal(ids.length, new Set(ids).size, "HTML contains duplicate IDs");
 
 const required = [
-  "settings-dialog", "settings-open", "settings-sound", "settings-haptics", "steering-sensitivity", "sensitivity-value", "game-canvas", "home-screen", "pause-screen", "result-screen", "sector-progress", "sector-progress-fill", "sector-briefing",
+  "settings-dialog", "settings-open", "settings-sound", "settings-haptics", "steering-sensitivity", "sensitivity-value", "daily-directive-hud", "daily-hud-time", "daily-hud-shards", "daily-hud-near", "game-canvas", "home-screen", "pause-screen", "result-screen", "sector-progress", "sector-progress-fill", "sector-briefing",
   "play-endless", "play-sector", "help-open", "tutorial-dialog", "tutorial-start", "tutorial-endless", "play-daily", "play-overdrive", "endless-record",
   "daily-record", "overdrive-record", "result-record", "collection-button",
   "sound-toggle", "fullscreen-toggle", "achievements-open", "achievements-dialog", "achievement-list", "achievement-count"
@@ -36,6 +36,8 @@ assert.match(js, /achievementDefs/, "Achievement definitions must exist");
 assert(js.includes("awardAchievements()"), "Achievement rewards must be evaluated");
 assert(js.includes("profile.lifetimeNearMisses+=near"), "Near misses must feed lifetime progression");
 assert.match(js, /modeRecords/, "Mode-specific records must be persisted");
+assert.match(js, /daily-directive-hud.*hidden=m!=="daily"/, "Daily objectives must be visible in the mobile game HUD only during Daily Breach");
+assert.match(js, /daily-hud-time.*missions\.distance/, "Daily HUD must reflect live mission progress");
 assert.match(js, /play-endless.*startRun\("endless"\)/, "Endless Descent must launch the procedural endless mode");
 assert.match(html, /ENDLESS DESCENT · ROTATING SECTORS/, "Home screen identity must match the primary Endless mode");
 assert.match(js, /if\(!profile\.tutorialComplete\)\$\("tutorial-dialog"\)\.showModal\(\)/, "First-time pilots must receive the onboarding briefing");
