@@ -77,7 +77,7 @@ mobileQuery.addEventListener?.("change",markResize);
 const C={steel:[.12,.19,.23],dark:[.035,.065,.08],cyan:[.26,.85,.82],white:[.7,.9,.9],amber:[.92,.48,.16],red:[.8,.16,.2],violet:[.43,.22,.8]};
 const world={hazards:[],shards:[],nextHazard:-22,nextShard:-13,player:{x:0,y:0,z:0,targetX:0,targetY:0},time:0,sector:1};
 const abilities={phase:{duration:2.4,cooldown:14,left:0,wait:0},magnet:{duration:5.5,cooldown:17,left:0,wait:0},time:{duration:2.2,cooldown:20,left:0,wait:0},overdrive:{duration:3.2,cooldown:24,left:0,wait:0}};
-let gameState="menu",mode="endless",rng=()=>Math.random(),runTime=0,runSpeed=8.5,runScore=0,runShards=0,near=0,comboPoints=0,overdriveBonus=0,combo=0,bestCombo=0,energy=0,revive=true,invulnerable=0,last=0,uiTick=0,countStart=0,countVal=3,pointer=false,pointerKey=null,briefingStep=0;
+let gameState="menu",mode="endless",rng=()=>Math.random(),runTime=0,runSpeed=8.5,runScore=0,runShards=0,near=0,comboPoints=0,overdriveBonus=0,combo=0,comboTimer=0,bestCombo=0,energy=0,revive=true,invulnerable=0,last=0,uiTick=0,countStart=0,countVal=3,pointer=false,pointerKey=null,briefingStep=0;
 const keys={left:false,right:false,up:false,down:false},missions={distance:0,shards:0,near:0};
 function clearInput(){keys.left=keys.right=keys.up=keys.down=false;pointer=false;pointerKey=null;}
 function rand(){return rng();}
