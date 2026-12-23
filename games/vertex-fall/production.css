@@ -47,6 +47,8 @@ button:focus-visible,a:focus-visible{
   background:linear-gradient(180deg,rgba(23,66,68,.92),rgba(8,24,28,.98));
 }
 .hud{ text-shadow:0 2px 12px rgba(0,0,0,.8); }
+.sector-progress{height:3px;width:100%;margin-top:-5px;background:rgba(173,207,211,.18);overflow:hidden;box-shadow:0 1px 8px rgba(0,0,0,.35)}
+.sector-progress span{display:block;width:0;height:100%;background:linear-gradient(90deg,#55bdb7,#a6fff2);box-shadow:0 0 12px rgba(140,244,233,.55);transition:width .18s linear}
 .hud-label{color:#b2c4ca}
 .toast{border-color:rgba(140,244,233,.42);box-shadow:0 12px 34px rgba(0,0,0,.4)}
 .screen{backdrop-filter:blur(1.5px)}
