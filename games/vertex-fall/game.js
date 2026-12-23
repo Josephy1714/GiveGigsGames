@@ -82,7 +82,61 @@ function runUI(){const meters=Math.floor(-world.player.z);$("run-distance").inne
 function finish(){if(gameState!=="playing")return;gameState="results";ui.hud.hidden=true;ui.result.hidden=false;const meters=Math.floor(-world.player.z);runScore=Math.floor((meters*10+runShards*150+near*120+combo*35)*(abilities.overdrive.left>0?1.5:1));profile.runs++;profile.bestScore=Math.max(profile.bestScore,runScore);profile.bestDistance=Math.max(profile.bestDistance,meters);const modeRecord=profile.modeRecords[mode]||(profile.modeRecords[mode]={bestScore:0,bestDistance:0});const isModeRecord=runScore>modeRecord.bestScore;modeRecord.bestScore=Math.max(modeRecord.bestScore,runScore);modeRecord.bestDistance=Math.max(modeRecord.bestDistance,meters);const xp=Math.max(10,Math.floor(runScore/8));profile.xp+=xp;profile.shards+=runShards;if(mode==="daily"){profile.dailyBest=Math.max(profile.dailyBest,runScore);profile.modeRecords.daily.bestScore=profile.dailyBest;profile.modeRecords.daily.bestDistance=Math.max(profile.modeRecords.daily.bestDistance,meters);}profile.lifetimeNearMisses+=near;profile.lifetimeShards+=runShards;while(profile.xp>=profile.level*250){profile.xp-=profile.level*250;profile.level++;toast("PILOT LEVEL INCREASED");}awardAchievements();save();saveDaily();profileUI();$("result-kicker").textContent=mode==="daily"?"DAILY BREACH COMPLETE":"DESCENT TERMINATED";$("result-title").textContent=meters>350?"SECTOR CLEARED.":"CORE LOST."; $("result-subtitle").textContent="+"+xp+" XP  /  "+runShards+" SHARDS RECOVERED";$("result-score").textContent=runScore.toLocaleString();$("result-record").textContent=isModeRecord?"NEW "+mode.toUpperCase()+" PERSONAL BEST":"PERSONAL BEST: "+modeRecord.bestScore.toLocaleString();$("result-distance").textContent=meters+"m";$("result-shards").textContent=runShards;$("result-nearmisses").textContent=near;$("result-chain").textContent="×"+(1+bestCombo*.25).toFixed(1);tone(180,.3,"sawtooth");buzz([35,25,50]);abilityUI();}
 function crash(){if(invulnerable>0||gameState!=="playing")return;if(revive){revive=false;invulnerable=2.1;world.player.z-=3.4;combo=0;comboTimer=0;toast("SECOND CHANCE · CORE STABILIZED");tone(270,.3,"triangle",.06);buzz([25,35,25]);return;}finish();}
 function update(dt){world.time+=dt;if(gameState==="countdown"){const elapsed=(performance.now()-countStart)/1000,value=3-Math.floor(elapsed);if(value!==countVal&&value>0){countVal=value;$("countdown").querySelector("span").textContent=String(value);tone(360+value*65,.08);}if(elapsed>=3)begin();return;}if(gameState!=="playing")return;runTime+=dt;comboTimer=Math.max(0,comboTimer-dt);if(comboTimer===0)combo=0;const slow=abilities.time.left>0?.48:1,boost=abilities.overdrive.left>0?1.28:1;runSpeed=Math.min(mode==="overdrive"?22:18,runSpeed+dt*.105);const p=world.player,dx=(keys.left?-1:0)+(keys.right?1:0),dy=(keys.up?1:0)+(keys.down?-1:0);if(dx||dy){p.targetX=clamp(p.targetX+dx*dt*5.6,-3.45,3.45);p.targetY=clamp(p.targetY+dy*dt*5.6,-3.45,3.45);}const radial=Math.hypot(p.targetX,p.targetY);if(radial>3.55){p.targetX*=3.55/radial;p.targetY*=3.55/radial;}const ease=1-Math.exp(-dt*9);p.x=lerp(p.x,p.targetX,ease);p.y=lerp(p.y,p.targetY,ease);p.z-=runSpeed*boost*dt*(abilities.time.left>0?.72:1);invulnerable=Math.max(0,invulnerable-dt);Object.values(abilities).forEach(a=>{a.left=Math.max(0,a.left-dt);a.wait=Math.max(0,a.wait-dt);});spawn();for(const h of world.hazards){h.angle+=h.spin*dt*slow;if(Math.abs(p.z-h.z)<.55){const d=hazardDistance(h);if(d<.42&&abilities.phase.left<=0&&invulnerable<=0){crash();break;}if(!h.passed&&d<1&&d>.46){near++;combo++;comboTimer=4.5;bestCombo=Math.max(bestCombo,combo);energy=Math.min(100,energy+9);missions.near++;h.passed=true;tone(820+Math.min(combo,8)*35,.07,"sine",.035);toast("NEAR MISS  +"+(120+combo*35));}}if(!h.passed&&p.z<h.z-.65)h.passed=true;}for(const s of world.shards){if(Math.abs(p.z-s.z)<.8&&dist(p.x,p.y,s.x,s.y)<.72){s.taken=true;runShards++;energy=Math.min(100,energy+3);combo++;comboTimer=4.5;bestCombo=Math.max(bestCombo,combo);missions.shards++;tone(560+Math.min(combo,10)*42,.08,"sine",.04);buzz(8);}if(abilities.magnet.left>0&&Math.abs(p.z-s.z)<4.5&&dist(p.x,p.y,s.x,s.y)<3.8){s.x=lerp(s.x,p.x,dt*2.6);s.y=lerp(s.y,p.y,dt*2.6);}}missions.distance=runTime;if(mode==="daily"&&!daily.rewarded&&missions.distance>=60&&missions.shards>=15&&missions.near>=5){daily.rewarded=true;profile.shards+=50;save();saveDaily();toast("ALL DIRECTIVES COMPLETE  +50 SHARDS");}world.sector=1+Math.floor(Math.floor(-p.z)/220);runScore=Math.floor((-p.z*10+runShards*150+near*120+combo*35)*(abilities.overdrive.left>0?1.5:1));if(++uiTick%6===0)runUI();}
-function env(z){draw(M.shaft,model(0,0,z-38,4.45,80,4.45,0,Math.PI/2),[.055,.085,.1],[.012,.035,.04]);for(let i=0;i<16;i++){const a=i/16*Math.PI*2;draw(M.cube,model(Math.cos(a)*4.34,Math.sin(a)*4.34,z-38,.09,.09,82,a),[.12,.19,.22],[.025,.11,.12]);}const base=Math.floor(z/12)*12;for(let i=-5;i<5;i++){const q=base+i*12;draw(M.torus,model(0,0,q,4.38,4.38,1),[.13,.22,.25],[.025,.16,.18]);draw(M.torus,model(0,0,q+.16,4.42,4.42,1),[.055,.09,.11],[.01,.035,.04]);}}
+function env(z){
+  const sector=world.sector||1;
+  const accent=sector%3===0?[.72,.32,.92]:sector%3===2?[.95,.48,.18]:[.18,.72,.72];
+  const glow=sector%3===0?[.28,.09,.48]:sector%3===2?[.52,.19,.055]:[.035,.28,.29];
+  draw(M.shaft,model(0,0,z-38,4.45,80,4.45,0,Math.PI/2),[.028,.045,.058],[.006,.016,.022]);
+
+  // Twelve continuous structural ribs establish the shaft's scale and orientation.
+  for(let j=0;j<12;j++){
+    const a=j/12*Math.PI*2, x=Math.cos(a)*4.31, y=Math.sin(a)*4.31;
+    draw(M.cube,model(x,y,z-38,.105,.105,82,a),[.105,.15,.18],[.012,.034,.04]);
+    if(j%3===0){
+      draw(M.cube,model(x*.985,y*.985,z-38,.22,.22,81.7,a),[.055,.082,.1],[.008,.02,.025]);
+    }
+  }
+
+  // Repeating pressure rings, inset rails and service clamps create readable depth.
+  const base=Math.floor(z/24)*24;
+  for(let i=-4;i<=4;i++){
+    const q=base+i*24;
+    draw(M.torus,model(0,0,q,4.34,4.34,.22),[.16,.22,.25],[.025,.055,.065]);
+    draw(M.torus,model(0,0,q-.24,4.39,4.39,.075),[.055,.09,.11],[.008,.018,.022]);
+    if(i%2===0){
+      for(let j=0;j<4;j++){
+        const a=j*Math.PI/2+Math.PI/4, x=Math.cos(a)*4.24, y=Math.sin(a)*4.24;
+        draw(M.cube,model(x,y,q,.34,.2,.48,a),[.18,.24,.27],[.018,.045,.05]);
+        draw(M.cube,model(x*.99,y*.99,q-.42,.055,.055,1.05,a),accent,glow);
+      }
+    }
+  }
+
+  // Sparse illuminated maintenance blades and deep-wall service bays.
+  for(let i=-3;i<=3;i++){
+    const q=base+i*24+12;
+    for(let j=0;j<4;j++){
+      const a=j*Math.PI/2, x=Math.cos(a)*4.12, y=Math.sin(a)*4.12;
+      const pulse=.55+.45*Math.sin(world.time*1.25+i*.7+j*1.8);
+      draw(M.cube,model(x,y,q,.12,.34,2.8,a),[.075,.11,.13],[glow[0]*pulse,glow[1]*pulse,glow[2]*pulse]);
+      if(j===0){
+        draw(M.cube,model(x*.965,y*.965,q-2.4,.2,.42,.16,a),[.22,.28,.3],[accent[0]*pulse,accent[1]*pulse,accent[2]*pulse]);
+      }
+    }
+  }
+
+  // Sector threshold: a larger, unmistakable structural landmark every 96 metres.
+  const landmark=Math.round(z/96)*96;
+  if(Math.abs(landmark-z)<58){
+    const fade=1-Math.min(1,Math.abs(landmark-z)/58);
+    draw(M.torus,model(0,0,landmark,4.12,4.12,.62),[.2,.29,.32],[accent[0]*fade,accent[1]*fade,accent[2]*fade]);
+    draw(M.torus,model(0,0,landmark-.72,3.88,3.88,.1),[.08,.13,.15],[glow[0]*fade,glow[1]*fade,glow[2]*fade]);
+    for(let j=0;j<8;j++){
+      const a=j*Math.PI/4,x=Math.cos(a)*3.98,y=Math.sin(a)*3.98;
+      draw(M.cube,model(x,y,landmark,.16,.16,1.15,a),[.22,.29,.31],[accent[0]*fade,accent[1]*fade,accent[2]*fade]);
+    }
+  }
+}
 function renderHazard(h){const color=h.kind==="gate"?C.amber:h.kind==="shutter"?C.violet:C.red,glow=h.kind==="gate"?[.8,.34,.08]:h.kind==="shutter"?[.3,.12,.8]:[.65,.06,.1],off=h.kind==="shutter"?Math.sin(world.time*1.4+h.phase)*.6:0;for(const s of h.segments){const q=segment(s,h.kind==="shutter"?0:h.angle,off),dx=q[2]-q[0],dy=q[3]-q[1],len=Math.hypot(dx,dy),a=Math.atan2(dy,dx),x=(q[0]+q[2])/2,y=(q[1]+q[3])/2;draw(M.cube,model(x,y,h.z,len,.19,.32,a),color,glow);draw(M.cube,model(x,y,h.z-.18,len,.045,.08,a),C.white,glow);}draw(M.torus,model(0,0,h.z,3.98,3.98,1),[.12,.18,.2],[.06,.11,.13]);}
 function render(){resize();gl.clearColor(.018,.03,.042,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);const p=world.player,cam=[p.x*.12,p.y*.12,p.z+8.8],target=[p.x*.08,p.y*.08,p.z-11.5];gl.useProgram(program);gl.uniformMatrix4fv(L.v,false,look(cam,target,[0,1,0]));gl.uniformMatrix4fv(L.pr,false,projection);gl.uniform3fv(L.cam,cam);env(p.z);for(const h of world.hazards)if(Math.abs(h.z-p.z)<68)renderHazard(h);for(const s of world.shards)if(Math.abs(s.z-p.z)<48){const pulse=1+Math.sin(world.time*5+s.phase)*.12;draw(M.shard,model(s.x,s.y+Math.sin(world.time*2+s.phase)*.08,s.z,.22*pulse,.3*pulse,.22*pulse,world.time*1.5+s.phase),C.cyan,[.1,.8,.72]);draw(M.torus,model(s.x,s.y,s.z,.34,.34,.5,world.time+s.phase),[.2,.5,.5],[.04,.2,.2]);}const c=core(),f=1+Math.sin(world.time*7)*.025;draw(M.sphere,model(p.x,p.y,p.z,.55*f,.55*f,.55*f),c.color,c.glow);draw(M.sphere,model(p.x,p.y,p.z,.32,.32,.32),[.82,.97,.96],[.55,.95,.9]);draw(M.torus,model(p.x,p.y,p.z,.78,.78,.78,world.time*1.1),c.color,c.glow);draw(M.torus,model(p.x,p.y,p.z,.92,.92,.92,-world.time*.72),[.24,.45,.5],[.06,.23,.26]);if(abilities.phase.left>0||invulnerable>0)draw(M.sphere,model(p.x,p.y,p.z,.88,.88,.88),[.22,.85,.9],[.12,.8,.9]);}
 function frame(now){const dt=Math.min(.04,last?(now-last)/1000:0);last=now;if(gameState==="playing"||gameState==="countdown")update(dt);else world.time+=dt;render();requestAnimationFrame(frame);}
