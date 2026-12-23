@@ -79,6 +79,9 @@ assert.match(js, /row\.append\(preview,info,button\)/, "Armory cards must presen
 assert.match(productionCss, /\.core-preview::before/, "Core previews must include a distinct containment-ring treatment");
 assert.match(productionCss, /\.core-item\.equipped \.core-preview/, "Equipped core must be visually distinguished");
 assert.match(js, /function pause\(\)\{if\(gameState!=="playing"\)return;clearInput\(\)/, "Pausing must release held movement inputs");
+assert(ids.includes("pause-distance") && ids.includes("pause-score") && ids.includes("pause-shards"), "Pause overlay must show a live run snapshot");
+assert.match(js, /\$\("pause-distance"\)\.textContent=Math\.floor\(-world\.player\.z\)/, "Pause snapshot distance must reflect the active run");
+assert.match(productionCss, /\.pause-snapshot/, "Pause snapshot must have a distinct mobile-ready layout");
 assert.match(js, /window\.addEventListener\("blur",\(\)=>\{clearInput\(\)/, "Window blur must not leave movement input stuck");
 assert.match(js, /memory<=4\?1\.1:1\.35/, "Mobile rendering must adapt pixel density to device capability");
 assert.match(js, /now-lastRender>=1000\/30/, "Non-active screens must use a reduced render cadence to conserve battery");
