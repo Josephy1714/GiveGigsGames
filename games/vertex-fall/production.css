@@ -148,3 +148,12 @@ button:focus-visible,a:focus-visible{
 .result-grid{margin-bottom:18px}
 @media(max-width:700px){.result-hero{grid-template-columns:62px minmax(0,1fr);gap:13px}.result-grade{width:60px;height:60px;font-size:40px}.result-analysis{margin-bottom:13px}.result-screen{justify-content:center}}
 @media(max-height:700px) and (max-width:700px){.result-screen{justify-content:flex-start;padding-top:14px;padding-bottom:14px}.result-screen h2{font-size:clamp(30px,8vw,40px);margin-bottom:8px}.result-subtitle{margin-bottom:12px}.result-hero{margin:0 0 8px}.result-grade{width:50px;height:50px;font-size:34px}.result-analysis{padding:7px 10px;margin-bottom:10px}.result-grid{gap:10px;margin-bottom:12px}.result-grid strong{font-size:16px}}
+
+
+/* Pause overlay: preserve run context and keep the return action dominant. */
+.pause-snapshot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:min(420px,100%);margin:0 0 23px;padding:13px 14px;border:1px solid rgba(140,244,233,.17);background:linear-gradient(135deg,rgba(17,34,42,.84),rgba(6,12,17,.88));box-shadow:inset 0 0 22px rgba(140,244,233,.035)}
+.pause-snapshot div{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pause-snapshot span{color:#82969e;font:8px var(--mono);letter-spacing:.12em}
+.pause-snapshot strong{color:#e7f3f2;font:700 clamp(15px,3vw,20px) var(--display);overflow:hidden;text-overflow:ellipsis}
+.pause-screen .primary-button{width:min(420px,100%)}
+@media(max-width:700px){.pause-snapshot{margin-bottom:17px;padding:11px 10px}.pause-snapshot span{font-size:7px}.pause-snapshot strong{font-size:17px}}
