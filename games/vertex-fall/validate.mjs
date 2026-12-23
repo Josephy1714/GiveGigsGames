@@ -103,7 +103,7 @@ assert.match(js, /briefingStep===3&&m>=172/, "Sector 01 must deliver a final-app
 assert.match(js, /function briefing\(s\)/, "Sector 01 must expose persistent tutorial guidance");
 assert.match(js, /function clearInput\(\)/, "Input state must be cleared when focus or game state changes");
 assert(ids.includes("result-grade") && ids.includes("result-analysis"), "Results must expose a run grade and contextual analysis");
-assert.match(js, /const cleared=mode==="sector01"&&meters>=220, grade=cleared\?"S"/, "Run grade must be tied to measured sector completion and distance");
+assert.match(js, /const meters=Math\.floor\(-world\.player\.z\),cleared=mode==="sector01"&&meters>=220,grade=cleared\?"S"/, "Sector 01 clear state and grade must be computed before the immutable result receipt");
 assert.match(js, /mode==="daily"\?"BREACH ENDED\."/ , "Daily Breach results must use mode-specific language");
 assert.match(productionCss, /\.result-hero/, "Results must have a deliberate performance hero layout");
 assert.match(js, /preview\.className="core-preview"/, "Armory entries must include a visual core preview");
