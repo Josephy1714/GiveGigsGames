@@ -55,6 +55,9 @@ assert.match(js, /function finish\(\)\{if\(gameState!=="playing"\|\|!runId\|\|pr
 assert.match(js, /Object\.freeze\(\{id:runId,mode,distance:meters,score:runScore,shards:runShards,nearMisses:near,bestCombo,grade,sectorCleared:cleared,dailyRewardClaimed:mode==="daily"&&profile\.dailyRewardDate===today,xp:/, "A completed run must persist its grade, sector clear and daily reward receipt");
 assert.match(js, /profile\.processedRuns\.includes\(runId\)/, "Run rewards must be protected against duplicate result processing before the result is committed");
 assert.match(js, /profile\.lastRunResult=result/, "The latest completed run receipt must persist with the local profile");
+assert.match(js, /profile\.clearedSectors=Array\.isArray\(profile\.clearedSectors\)/, "Campaign sector clears must persist across sessions");
+assert.match(js, /if\(cleared&&!profile\.clearedSectors\.includes\("sector01"\)\)/, "Sector clear bonus must be awarded exactly once");
+assert.match(js, /SECTOR 01 · CLEARED — REPLAY/, "A cleared sector must be visibly marked as replayable from the hangar");
 assert.match(js, /comboTimer=0/, "Combo decay timer must be initialized before the first gameplay update");
 assert.match(js, /comboPoints\+=120\+combo\*35/, "Near-miss combo bonuses must accumulate instead of disappearing when the chain expires");
 assert.match(js, /comboPoints\+=combo\*35/, "Shard chain bonuses must accumulate across the complete run");
