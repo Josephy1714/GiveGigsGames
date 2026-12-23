@@ -6,7 +6,7 @@ A vertical 3D survival arcade game set inside a colossal energy megastructure. P
 
 ## Production branch
 
-The commercial rebuild is isolated on `production/vertex-fall-rebuild`. The existing `feature/vertex-fall` branch and repository `main` are not the production work target.
+The commercial rebuild is isolated on `production/vertex-fall-vertical-slice`. The existing `feature/vertex-fall` branch and repository `main` are not the production work target.
 
 Read [DESIGN.md](DESIGN.md) for the original gameplay design and [PRODUCTION_BIBLE.md](PRODUCTION_BIBLE.md) for the production contract, experience map, technical direction and release gates.
 
