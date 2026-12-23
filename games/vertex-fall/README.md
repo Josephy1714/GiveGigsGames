@@ -10,6 +10,14 @@ The commercial rebuild is isolated on `production/vertex-fall-vertical-slice`. T
 
 Read [DESIGN.md](DESIGN.md) for the original gameplay design and [PRODUCTION_BIBLE.md](PRODUCTION_BIBLE.md) for the production contract, experience map, technical direction and release gates.
 
+## Modes and onboarding
+
+- **Endless Descent:** the primary procedural mode, with rotating sector themes and its own personal record.
+- **Sector 01 Training:** a finite, authored 220m course with progressive in-run guidance. It is also offered in the first-flight briefing.
+- **Daily Breach:** a date-seeded challenge with a separate daily record and local objectives.
+- **Overdrive:** a faster, higher-intensity procedural run with a separate record.
+- First-time pilots receive a guided briefing; **HOW TO PLAY** reopens it from the hangar.
+
 ## Controls in the current runtime
 
 - **Touch:** drag to steer.
@@ -19,6 +27,7 @@ Read [DESIGN.md](DESIGN.md) for the original gameplay design and [PRODUCTION_BIB
 - **R:** Time Break.
 - **F:** Overdrive.
 - **P / Escape:** pause.
+- **Settings:** sound, haptic feedback and steering sensitivity; preferences persist locally.
 
 ## Progression currently implemented
 
@@ -29,6 +38,7 @@ Read [DESIGN.md](DESIGN.md) for the original gameplay design and [PRODUCTION_BIB
 - Daily reward eligibility restricted to Daily Breach.
 - Seven lifetime achievements with one-time shard rewards.
 - Local browser persistence with migration defaults.
+- Cumulative run scoring: near-miss and shard-chain bonuses persist after combo expiry; Overdrive points accumulate only for distance covered while active.
 
 This is still local-only progression. There is no verified account system, cloud save, cross-device synchronization, server-authoritative economy or global leaderboard. Do not imply otherwise.
 
@@ -38,13 +48,13 @@ The current runtime still uses simple synthesized tones. A composed soundtrack, 
 
 ## Quality validation
 
-A dependency-free static quality check is available:
+Static integrity checks and a Playwright mobile-browser smoke test are available:
 
 ```bash
 npm run check
 ```
 
-It checks JavaScript syntax, duplicate/missing UI IDs, runtime DOM references, core progression contracts, offline-shell assets and external font dependencies. Passing these static checks does not replace browser gameplay, mobile-device, audio, performance, accessibility or save-recovery testing.
+`npm run check` checks JavaScript syntax, duplicate/missing UI IDs, runtime DOM references, mode routing, scoring, settings, onboarding and offline-shell assets. `node smoke.mjs` boots a 393×873 mobile Chromium session and exercises first-run onboarding, Sector 01, Endless, Daily, Overdrive, settings persistence, pause and resume. Passing the smoke test does not replace real-device playthroughs, audio, sustained performance, accessibility or save-recovery testing.
 
 ## Release status
 
