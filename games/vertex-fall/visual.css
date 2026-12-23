@@ -226,6 +226,5 @@ body{overscroll-behavior:none}
 /* Settings action is a sibling of the home overlay so it remains reachable after reloads. */
 #settings-open{position:absolute!important;z-index:10;top:calc(16px + env(safe-area-inset-top));right:16px;display:grid!important;place-items:center;width:46px;height:46px;min-height:46px;padding:0;border:1px solid #c4b0ff88!important;border-radius:16px!important;background:linear-gradient(180deg,#514083,#211c3b)!important;box-shadow:0 5px 0 #0b0b18,0 8px 20px #0009!important;opacity:1!important;visibility:visible!important}
 #settings-open svg{width:22px;height:22px;fill:none;stroke:#f3edff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px #b79aff88)}
-#home-screen[hidden]~#settings-open{display:none!important}
 .mobile-pilot-card{right:74px}
 @media(min-width:760px){.mobile-pilot-card{right:auto}}
