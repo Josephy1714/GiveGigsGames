@@ -7,6 +7,7 @@ const read = (name) => readFileSync(join(root, name), "utf8");
 const html = read("index.html");
 const js = read("game.js");
 const css = read("game.css");
+const productionCss = read("production.css");
 const sw = read("service-worker.js");
 const manifest = read("manifest.webmanifest");
 
@@ -26,7 +27,7 @@ for (const id of new Set(referenced)) {
   assert(ids.includes(id), "Runtime references missing DOM id: " + id);
 }
 
-for (const file of ["index.html", "game.css", "game.js", "manifest.webmanifest", "icon.svg"]) {
+for (const file of ["index.html", "game.css", "production.css", "game.js", "manifest.webmanifest", "icon.svg"]) {
   assert(existsSync(join(root, file)), "Missing runtime asset: " + file);
 }
 
@@ -40,5 +41,10 @@ assert.match(js, /profile\.modeRecords\.daily=\{bestScore:0,bestDistance:0\}/, "
 assert.doesNotMatch(css, /fonts\.googleapis\.com/, "First boot must not depend on a third-party font request");
 assert.match(manifest, /"display"\s*:\s*"standalone"/, "PWA should launch in standalone display mode");
 assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
+assert.match(html, /production\\.css/, "Production presentation layer must be loaded");
+assert.match(productionCss, /env\\(safe-area-inset-bottom/, "Mobile controls must respect device safe areas");
+assert.match(productionCss, /prefers-reduced-motion/, "Reduced-motion preferences must be respected");
+assert.match(js, /function env\\(z\\)/, "Production shaft environment renderer must exist");
+assert.match(js, /Sector threshold/, "Sector landmark art pass must exist");
 
 console.log("VERTEX: FALL static quality checks passed — " + ids.length + " unique UI IDs, " + new Set(referenced).size + " referenced IDs, required progression gates present.");
