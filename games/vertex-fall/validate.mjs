@@ -94,6 +94,7 @@ assert.match(js, /function model\(x,y,z,sx,sy,sz,rz=0,rx=0\)\{[\s\S]*?m\[12\]=x;
 assert.match(js, /if\(boundPositionBuffer!==m\.pb\)\{gl\.bindBuffer\(gl\.ARRAY_BUFFER,m\.pb\)/, "Position buffer and attribute state must be cached across repeated draws");
 assert.match(js, /if\(boundNormalBuffer!==m\.nb\)\{gl\.bindBuffer\(gl\.ARRAY_BUFFER,m\.nb\)/, "Normal buffer and attribute state must be cached across repeated draws");
 assert.doesNotMatch(js, /function draw\([^]*?gl\.enableVertexAttribArray/, "Vertex attribute arrays should not be re-enabled for every object draw");
+assert.match(js, /gl\.enableVertexAttribArray\(L\.p\);gl\.enableVertexAttribArray\(L\.n\);/, "Position and normal attributes must be enabled once during renderer initialization");
 assert.match(js, /if\(document\.hidden\)\{last=0;requestAnimationFrame\(frame\);return;\}/, "Hidden tabs must skip game rendering work");
 assert.match(js, /visibilitychange.*markResize\(\)/, "Returning to the game must refresh timing and viewport state");
 assert.match(js, /briefing\("READ THE ARMS · TIME YOUR CROSSING"\)/, "Sector 01 must update guidance for the hazard-reading beat");
