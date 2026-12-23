@@ -69,6 +69,11 @@ assert.match(js, /if\(m==="sector01"\)buildSectorOne\(\)/, "Sector 01 must load 
 assert.match(js, /modeRecords:\{sector01:/, "Sector 01 must have a dedicated personal record");
 assert.match(js, /briefingStep===3&&m>=172/, "Sector 01 must deliver a final-approach briefing");
 assert.match(js, /function briefing\(s\)/, "Sector 01 must expose persistent tutorial guidance");
+assert.match(js, /function clearInput\(\)/, "Input state must be cleared when focus or game state changes");
+assert.match(js, /function pause\(\)\{if\(gameState!=="playing"\)return;clearInput\(\)/, "Pausing must release held movement inputs");
+assert.match(js, /window\.addEventListener\("blur",\(\)=>\{clearInput\(\)/, "Window blur must not leave movement input stuck");
+assert.match(js, /memory<=4\?1\.1:1\.35/, "Mobile rendering must adapt pixel density to device capability");
+assert.match(js, /now-lastRender>=1000\/30/, "Non-active screens must use a reduced render cadence to conserve battery");
 assert.match(js, /briefing\("READ THE ARMS · TIME YOUR CROSSING"\)/, "Sector 01 must update guidance for the hazard-reading beat");
 assert.match(productionCss, /\.sector-briefing\[hidden\]/, "Sector guidance must have a deliberate hidden state");
 assert.match(productionCss, /env\(safe-area-inset-bottom/, "Mobile controls must respect device safe areas");
