@@ -1,4 +1,4 @@
-name: Deploy Asset Hub Campus Prototype to GitHub Pages
+name: Deploy GiveGigsGames to GitHub Pages
 
 on:
   push:
@@ -7,6 +7,11 @@ on:
     paths:
       - "games/asset-hub-campus-prototype/**"
       - ".github/workflows/deploy-asset-hub-prototype.yml"
+  workflow_run:
+    workflows:
+      - VERTEX FALL Quality Gate
+    types:
+      - completed
   workflow_dispatch:
 
 permissions:
@@ -15,32 +20,55 @@ permissions:
   id-token: write
 
 concurrency:
-  group: asset-hub-campus-prototype-pages
+  group: givegigsgames-pages
   cancel-in-progress: true
 
 jobs:
   build:
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'production/vertex-fall-rebuild' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out Asset Hub source
         uses: actions/checkout@v4
-      - name: Prepare static site
+        with:
+          ref: main
+          path: asset-hub-source
+
+      - name: Check out VERTEX: FALL production source
+        uses: actions/checkout@v4
+        with:
+          ref: production/vertex-fall-rebuild
+          path: vertex-source
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate VERTEX: FALL before publishing
+        working-directory: vertex-source/games/vertex-fall
+        run: npm run check
+
+      - name: Assemble combined static site
         run: |
-          mkdir -p _site
-          cp -R games/asset-hub-campus-prototype/. _site/
+          mkdir -p _site/vertex-fall
+          cp -R asset-hub-source/games/asset-hub-campus-prototype/. _site/
+          cp -R vertex-source/games/vertex-fall/. _site/vertex-fall/
           touch _site/.nojekyll
-      - name: Upload Pages artifact
+
+      - name: Upload combined Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
   deploy:
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'production/vertex-fall-rebuild' && github.event.workflow_run.conclusion == 'success') }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy combined site
         id: deployment
         uses: actions/deploy-pages@v4
