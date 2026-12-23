@@ -48,7 +48,10 @@ A first-time player enters a vast reactor shaft, learns free two-axis steering, 
 
 - [ ] JavaScript syntax check passes.
 - [ ] Static integrity checks pass.
-- [ ] First sector loads its authored sequence, not endless random spawning.
+- [x] First sector loads its authored sequence, not endless random spawning.
+- [x] Sector 01 retains upcoming hazards and shards during forward descent; passed content is culled behind the player.
+- [x] Pulse gate opening widened to provide a clearer central safe corridor.
+- [ ] Every hazard crossing is reachable and collision-consistent.
 - [ ] Every hazard crossing is reachable and collision-consistent.
 - [ ] Touch drag and keyboard steering are tested on actual browsers.
 - [ ] Pause/resume, crash/revive, sector clear, reward persistence and replay are exercised.
