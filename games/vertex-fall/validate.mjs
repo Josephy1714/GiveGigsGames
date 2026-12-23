@@ -80,6 +80,9 @@ assert.match(productionCss, /\.core-preview::before/, "Core previews must includ
 assert.match(productionCss, /\.core-item\.equipped \.core-preview/, "Equipped core must be visually distinguished");
 assert.match(js, /function pause\(\)\{if\(gameState!=="playing"\)return;clearInput\(\)/, "Pausing must release held movement inputs");
 assert(ids.includes("pause-distance") && ids.includes("pause-score") && ids.includes("pause-shards"), "Pause overlay must show a live run snapshot");
+assert(["mobile-pilot-level","mobile-shard-balance","mobile-xp-fill","mobile-xp-label","mobile-xp-next"].every((id) => ids.includes(id)), "Mobile home must expose pilot progression");
+assert.match(js, /\$\("mobile-xp-fill"\)\.style\.width=progress\+"%"/, "Mobile XP bar must stay synchronized with pilot progression");
+assert.match(productionCss, /\.mobile-pilot-card/, "Mobile pilot progression must have dedicated presentation");
 assert.match(js, /\$\("pause-distance"\)\.textContent=Math\.floor\(-world\.player\.z\)/, "Pause snapshot distance must reflect the active run");
 assert.match(productionCss, /\.pause-snapshot/, "Pause snapshot must have a distinct mobile-ready layout");
 assert.match(js, /window\.addEventListener\("blur",\(\)=>\{clearInput\(\)/, "Window blur must not leave movement input stuck");
