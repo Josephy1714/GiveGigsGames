@@ -28,3 +28,15 @@ jobs:
         run: node --check games/vertex-fall/game.js
       - name: Run game integrity checks
         run: node games/vertex-fall/validate.mjs
+      - name: Install browser test runtime
+        run: npm install --no-save --package-lock=false playwright && npx playwright install --with-deps chromium
+        working-directory: games/vertex-fall
+      - name: Run mobile browser smoke test
+        run: node smoke.mjs
+        working-directory: games/vertex-fall
+      - name: Upload mobile smoke screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vertex-fall-sector-01-mobile-smoke
+          path: games/vertex-fall/sector-01-mobile-smoke.png
