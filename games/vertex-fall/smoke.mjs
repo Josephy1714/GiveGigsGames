@@ -76,6 +76,7 @@ try {
   await page.locator("#home-screen").waitFor({state:"visible"});
   await page.locator("#play-daily").click();
   await page.locator("#hud").waitFor({state:"visible"});
+  await page.locator("#daily-directive-hud").waitFor({state:"visible"});
   await page.waitForTimeout(3400);
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
