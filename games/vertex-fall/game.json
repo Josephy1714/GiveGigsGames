@@ -35,14 +35,6 @@
       "primary": false,
       "url": "https://github.com/Josephy1714/GiveGigsGames",
       "urlLabel": "Project Repository"
-    },
-    {
-      "name": "Google Fonts",
-      "role": "Typography (Barlow Condensed, DM Mono, Manrope; SIL OFL)",
-      "avatar": "Aa",
-      "primary": false,
-      "url": "https://fonts.google.com/",
-      "urlLabel": "Font Library"
     }
   ],
   "controls": {
@@ -65,13 +57,7 @@
     "offlineShell": true
   },
   "assets": {
-    "external": [
-      {
-        "type": "fonts",
-        "url": "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap",
-        "description": "Google Fonts typography; SIL Open Font License."
-      }
-    ],
+    "external": [],
     "local": [
       "index.html",
       "game.css",
