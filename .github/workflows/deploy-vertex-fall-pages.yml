@@ -1,0 +1,63 @@
+name: Deploy VERTEX FALL and Asset Hub to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/deploy-vertex-fall-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: givegigs-pages-site
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Asset Hub source
+        uses: actions/checkout@v4
+        with:
+          ref: fix/asset-hub-reconcile-counts-restore-previews
+          path: asset-src
+
+      - name: Check out VERTEX FALL source
+        uses: actions/checkout@v4
+        with:
+          ref: production/vertex-fall-vertical-slice
+          path: vertex-src
+
+      - name: Prepare combined Pages site
+        run: |
+          mkdir -p _site/vertex-fall
+          cp -R asset-src/games/asset-hub-campus-prototype/. _site/
+          for file in index.html game.css production.css game.js manifest.webmanifest icon.svg service-worker.js; do
+            test -s "vertex-src/games/vertex-fall/$file"
+            cp "vertex-src/games/vertex-fall/$file" _site/vertex-fall/
+          done
+          touch _site/.nojekyll
+          test -s _site/index.html
+          test -s _site/vertex-fall/index.html
+          test -s _site/vertex-fall/game.js
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy combined site to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
