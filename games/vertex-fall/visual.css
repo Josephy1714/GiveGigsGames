@@ -142,3 +142,9 @@ body{overscroll-behavior:none}
 .tutorial-dialog h2{text-align:center}
 .tutorial-steps>div{display:flex;align-items:center;min-height:48px}
 .tutorial-steps strong{font:900 10px var(--mono);color:#e8e0ff}
+
+.home-utility-actions{grid-template-columns:repeat(5,1fr)}
+#settings-open:before{content:"⚙"}
+#settings-open{font-size:0!important}
+#settings-open:after{content:"SETTINGS";font:800 7px var(--mono)}
+.arena:has(#home-screen:not([hidden]))+.arena-controls,.arena:has(#pause-screen:not([hidden]))+.arena-controls,.arena:has(#result-screen:not([hidden]))+.arena-controls{display:none}
