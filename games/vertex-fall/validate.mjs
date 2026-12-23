@@ -95,6 +95,9 @@ assert.match(js, /if\(boundPositionBuffer!==m\.pb\)\{gl\.bindBuffer\(gl\.ARRAY_B
 assert.match(js, /if\(boundNormalBuffer!==m\.nb\)\{gl\.bindBuffer\(gl\.ARRAY_BUFFER,m\.nb\)/, "Normal buffer and attribute state must be cached across repeated draws");
 assert.doesNotMatch(js, /function draw\([^]*?gl\.enableVertexAttribArray/, "Vertex attribute arrays should not be re-enabled for every object draw");
 assert.match(js, /gl\.enableVertexAttribArray\(L\.p\);gl\.enableVertexAttribArray\(L\.n\);/, "Position and normal attributes must be enabled once during renderer initialization");
+assert.match(js, /lastColor=\[NaN,NaN,NaN\],lastEmissive=\[NaN,NaN,NaN\]/, "Material uniform caches must begin invalid so the first draw uploads both values");
+assert.match(js, /if\(c\[0\]!==lastColor\[0\]\|\|c\[1\]!==lastColor\[1\]\|\|c\[2\]!==lastColor\[2\]\)\{gl\.uniform3fv\(L\.c,c\)/, "Color uniforms should only upload when their values change");
+assert.match(js, /if\(e\[0\]!==lastEmissive\[0\]\|\|e\[1\]!==lastEmissive\[1\]\|\|e\[2\]!==lastEmissive\[2\]\)\{gl\.uniform3fv\(L\.e,e\)/, "Emissive uniforms should only upload when their values change");
 assert.match(js, /if\(document\.hidden\)\{last=0;requestAnimationFrame\(frame\);return;\}/, "Hidden tabs must skip game rendering work");
 assert.match(js, /visibilitychange.*markResize\(\)/, "Returning to the game must refresh timing and viewport state");
 assert.match(js, /briefing\("READ THE ARMS · TIME YOUR CROSSING"\)/, "Sector 01 must update guidance for the hazard-reading beat");
