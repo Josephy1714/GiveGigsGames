@@ -37,6 +37,7 @@ assert(js.includes("awardAchievements()"), "Achievement rewards must be evaluate
 assert(js.includes("profile.lifetimeNearMisses+=near"), "Near misses must feed lifetime progression");
 assert.match(js, /modeRecords/, "Mode-specific records must be persisted");
 assert.match(js, /play-endless.*startRun\("endless"\)/, "Endless Descent must launch the procedural endless mode");
+assert.match(html, /ENDLESS DESCENT · ROTATING SECTORS/, "Home screen identity must match the primary Endless mode");
 assert.match(js, /if\(!profile\.tutorialComplete\)\$\("tutorial-dialog"\)\.showModal\(\)/, "First-time pilots must receive the onboarding briefing");
 assert.match(js, /prefs\.sensitivity,-3\.45,3\.45/, "Steering sensitivity must affect touch steering");
 assert.match(js, /5\.6\*prefs\.sensitivity/, "Steering sensitivity must affect keyboard steering");
