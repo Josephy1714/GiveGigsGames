@@ -5,7 +5,7 @@
 **Platform:** GiveGigsGames (standalone browser game; installable/PWA-ready)  
 **Targets:** Mobile, tablet, laptop and desktop  
 **Status:** Pre-production / implementation branch  
-**Branch:** `feature/vertex-fall`
+**Current production implementation branch:** `production/vertex-fall-vertical-slice`
 
 ## Product promise
 
