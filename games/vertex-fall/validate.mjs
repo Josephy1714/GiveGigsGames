@@ -146,4 +146,7 @@ assert.match(productionCss, /prefers-reduced-motion/, "Reduced-motion preference
 assert.match(js, /function env\(z\)/, "Production shaft environment renderer must exist");
 assert.match(js, /Sector threshold/, "Sector landmark art pass must exist");
 
+assert.match(js, /world\.hazards=world\.hazards\.filter\(h=>h\.z<world\.player\.z\+5\)/, "Endless modes must retain hazards ahead of the player and discard hazards after passing them");
+assert.match(js, /world\.shards=world\.shards\.filter\(s=>!s\.taken&&s\.z<world\.player\.z\+5\)/, "Endless modes must retain collectible shards ahead of the player");
+assert.doesNotMatch(js, /world\.hazards=world\.hazards\.filter\(h=>h\.z>world\.player\.z-5\)/, "Endless cleanup must not discard all hazards before the player reaches them");
 console.log("VERTEX: FALL static quality checks passed — " + ids.length + " unique UI IDs, " + new Set(referenced).size + " referenced IDs, required progression gates present.");
