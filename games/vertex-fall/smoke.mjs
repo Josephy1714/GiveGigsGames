@@ -87,7 +87,21 @@ try {
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
   if (errors.length) throw new Error("Browser errors: " + errors.join(" | "));
-  console.log("PASS: mobile boot, WebGL render loop, Endless Descent, Sector 01 training and briefing, Daily Breach, Overdrive, pause and resume.");
+  await page.locator("#play-endless").click();
+  await page.locator("#hud").waitFor({state:"visible"});
+  await page.locator("#result-screen").waitFor({state:"visible",timeout:45000});
+  const savedRun = await page.evaluate(() => JSON.parse(localStorage.getItem("vertexFall.profile.v1") || "{}"));
+  if (!savedRun.lastRunResult || savedRun.runs < 1 || !savedRun.processedRuns?.includes(savedRun.lastRunResult.id)) throw new Error("Completed run did not persist a unique result receipt and progression");
+  if (!(await page.locator("#result-score").innerText()).trim()) throw new Error("Completed run did not display a final score");
+  await page.locator("#again-button").click();
+  await page.locator("#hud").waitFor({state:"visible"});
+  await page.locator("#pause-button").click();
+  await page.locator("#exit-button").click();
+  await page.locator("#home-screen").waitFor({state:"visible"});
+  await page.locator("#collection-button").click();
+  await page.locator("#collection-drawer").waitFor({state:"visible"});
+  if (errors.length) throw new Error("Browser errors: " + errors.join(" | "));
+  console.log("PASS: mobile boot, WebGL render loop, all modes, pause/resume, settings persistence, completed-run results, saved progression receipt, replay, and core collection.");
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
