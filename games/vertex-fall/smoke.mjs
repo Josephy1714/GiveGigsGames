@@ -24,6 +24,7 @@ page.on("console", msg => { if (msg.type()==="error") errors.push(msg.text()); }
 try {
   await page.goto("http://127.0.0.1:4173/", { waitUntil:"networkidle" });
   await page.locator("#home-screen").waitFor({state:"visible"});
+  if ((await page.locator("body").innerText()).includes("\\n")) throw new Error("Visible escaped newline text found in mobile UI");
   await page.locator("#tutorial-dialog").waitFor({state:"visible"});
   await page.locator("#tutorial-start").click();
   await page.waitForTimeout(150);
