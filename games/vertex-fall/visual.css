@@ -100,3 +100,17 @@ body{overscroll-behavior:none}
 }
 @keyframes vertex-glow{from{filter:drop-shadow(0 0 4px #a27cff33)}to{filter:drop-shadow(0 0 17px #a27cff99)}}
 @keyframes core-pulse{from{transform:scale(.92)}to{transform:scale(1.08)}}
+
+/* Minimal illustrated loading scene */
+.vf-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;background:radial-gradient(ellipse at 50% 42%,#28204a 0%,#111326 44%,#080914 82%);opacity:1;transition:opacity .55s ease,visibility .55s ease}
+.vf-loader.is-gone{opacity:0;visibility:hidden;pointer-events:none}
+.vf-loader-orbit{position:relative;width:132px;height:132px;border:1px solid #9c80ff44;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 60px #825aff25,inset 0 0 40px #825aff18}
+.vf-loader-orbit:before,.vf-loader-orbit:after{content:"";position:absolute;border:2px solid transparent;border-top-color:#65eff4;border-bottom-color:#936bff;border-radius:50%;inset:10px;animation:vf-spin 2.4s linear infinite}
+.vf-loader-orbit:after{inset:23px;border-width:1px;border-top-color:#b8ff85;border-bottom-color:#b8ff85;animation-duration:1.6s;animation-direction:reverse}
+.vf-loader-orbit i{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff,#8bf7ff 24%,#7660ff 62%,#241b4c 100%);box-shadow:0 0 20px #67eaff,0 0 50px #865cff99;animation:vf-core 1.8s ease-in-out infinite alternate}
+.vf-loader-orbit b,.vf-loader-orbit span{position:absolute;width:9px;height:9px;border-radius:50%;background:#c6ff8a;box-shadow:0 0 16px #c6ff8a;top:9px;left:61px}
+.vf-loader-orbit span{width:6px;height:6px;background:#75f3ff;box-shadow:0 0 15px #75f3ff;top:auto;bottom:16px;left:auto;right:14px}
+.vf-loader-wordmark{font:1000 17px var(--display);letter-spacing:.24em;color:#f6f2ff;text-shadow:0 0 22px #a98aff66}
+.vf-loader-wordmark em{font-style:normal;color:#73f2f6}
+@keyframes vf-spin{to{transform:rotate(360deg)}}@keyframes vf-core{to{transform:scale(1.14);filter:hue-rotate(25deg)}}
+@media(prefers-reduced-motion:reduce){.vf-loader-orbit:before,.vf-loader-orbit:after,.vf-loader-orbit i{animation:none}}
