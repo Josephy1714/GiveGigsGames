@@ -15,7 +15,7 @@ const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
 assert.equal(ids.length, new Set(ids).size, "HTML contains duplicate IDs");
 
 const required = [
-  "game-canvas", "home-screen", "pause-screen", "result-screen", "sector-progress", "sector-progress-fill",
+  "game-canvas", "home-screen", "pause-screen", "result-screen", "sector-progress", "sector-progress-fill", "sector-briefing",
   "play-endless", "play-daily", "play-overdrive", "endless-record",
   "daily-record", "overdrive-record", "result-record", "collection-button",
   "sound-toggle", "fullscreen-toggle", "achievements-open", "achievements-dialog", "achievement-list", "achievement-count"
@@ -68,6 +68,9 @@ assert.match(js, /mode==="sector01"&&-p\.z>=220/, "Sector 01 must have a defined
 assert.match(js, /if\(m==="sector01"\)buildSectorOne\(\)/, "Sector 01 must load authored hazards and shard routes");
 assert.match(js, /modeRecords:\{sector01:/, "Sector 01 must have a dedicated personal record");
 assert.match(js, /briefingStep===3&&m>=172/, "Sector 01 must deliver a final-approach briefing");
+assert.match(js, /function briefing\(s\)/, "Sector 01 must expose persistent tutorial guidance");
+assert.match(js, /briefing\("READ THE ARMS · TIME YOUR CROSSING"\)/, "Sector 01 must update guidance for the hazard-reading beat");
+assert.match(productionCss, /\.sector-briefing\[hidden\]/, "Sector guidance must have a deliberate hidden state");
 assert.match(productionCss, /env\(safe-area-inset-bottom/, "Mobile controls must respect device safe areas");
 assert.match(productionCss, /prefers-reduced-motion/, "Reduced-motion preferences must be respected");
 assert.match(js, /function env\(z\)/, "Production shaft environment renderer must exist");
