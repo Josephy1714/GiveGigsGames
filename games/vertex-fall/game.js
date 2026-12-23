@@ -12,7 +12,7 @@ profile.modeRecords=profile.modeRecords&&typeof profile.modeRecords==="object"?p
 ["endless","daily","overdrive"].forEach(k=>{const r=profile.modeRecords[k]||{};profile.modeRecords[k]={bestScore:Number(r.bestScore)||0,bestDistance:Number(r.bestDistance)||0};});
 profile.modeRecords.daily.bestScore=Math.max(profile.modeRecords.daily.bestScore,Number(profile.dailyBest)||0);
 let daily=read(DAY,{date:"",rewarded:false});
-if(daily.date!==today){daily={date:today,rewarded:false};profile.dailyBest=0;profile.dailyDate=today;saveProfileIfReady();}
+if(daily.date!==today){daily={date:today,rewarded:false};profile.dailyBest=0;profile.modeRecords.daily={bestScore:0,bestDistance:0};profile.dailyDate=today;saveProfileIfReady();}
 if(profile.lastLogin!==today){const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);profile.streak=profile.lastLogin===yesterday?profile.streak+1:1;profile.lastLogin=today;profile.shards+=15;write(STORE,profile);}
 write(DAY,daily);
 const cores=[
