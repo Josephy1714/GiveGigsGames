@@ -24,6 +24,7 @@ page.on("console", msg => { if (msg.type()==="error") errors.push(msg.text()); }
 try {
   await page.goto("http://127.0.0.1:4173/?test=1", { waitUntil:"networkidle" });
   await page.locator("#home-screen").waitFor({state:"visible"});
+  await page.locator("#vf-loader").waitFor({state:"detached"});
   if ((await page.locator("body").innerText()).includes("\\n")) throw new Error("Visible escaped newline text found in mobile UI");
   await page.locator("#tutorial-dialog").waitFor({state:"visible"});
   await page.locator("#tutorial-start").click();
@@ -102,6 +103,13 @@ try {
   await page.locator("#home-screen").waitFor({state:"visible"});
   await page.locator("#collection-button").click();
   await page.locator("#collection-drawer").waitFor({state:"visible"});
+  if ((await page.locator("#shop-balance").innerText()).trim() === "") throw new Error("Shop currency balance is missing");
+  await page.locator("[data-shop-filter=owned]").click();
+  if (await page.locator("#core-list .core-item:visible").count() !== 1) throw new Error("Owned shop filter did not isolate owned cores");
+  await page.locator("[data-shop-filter=locked]").click();
+  if (await page.locator("#core-list .core-item:visible").count() !== 3) throw new Error("Locked shop filter did not isolate locked cores");
+  await page.locator("[data-shop-filter=all]").click();
+  if (await page.locator("#core-list .core-item:visible").count() !== 4) throw new Error("All shop filter did not restore the full inventory");
   await page.locator("#drawer-close").click();
   const beforeClear = await page.evaluate(() => JSON.parse(localStorage.getItem("vertexFall.profile.v1") || "{}").shards || 0);
   const clearReceipt = await page.evaluate(() => window.__VERTEX_TEST__?.forceSectorClear());
