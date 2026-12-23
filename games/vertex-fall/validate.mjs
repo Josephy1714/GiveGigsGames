@@ -44,6 +44,21 @@ assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
 assert.match(html, /production\.css/, "Production presentation layer must be loaded");
 assert.doesNotMatch(html, /\\n\s*<link/, "Stylesheet links must use real line breaks");
 assert.match(js, /function buildSectorOne\(/, "Authored Sector 01 sequence must exist");
+const planSource = js.match(/const plan=(\[[\s\S]*?\]);/);
+assert(planSource, "Sector 01 encounter plan must be readable by the validator");
+const encounterDepths = [...planSource[1].matchAll(/m:(\d+)/g)].map((m) => Number(m[1]));
+assert.deepEqual(encounterDepths, [27, 52, 78, 104, 130, 156, 181, 202], "Sector 01 must preserve its eight authored encounters in order");
+assert(encounterDepths.every((depth, i) => i === 0 || depth - encounterDepths[i - 1] >= 20), "Encounters must leave a meaningful reaction interval");
+const routeSource = js.match(/const routes=(\[[\s\S]*?\]);/);
+assert(routeSource, "Sector 01 shard routes must be readable by the validator");
+const shardRoutes = JSON.parse(routeSource[1]);
+assert.equal(shardRoutes.length, 16, "Sector 01 must contain sixteen authored shard placements");
+for (const [x, y, depth] of shardRoutes) {
+  assert(Math.hypot(x, y) <= 3.55, "Every shard must remain inside the steering envelope");
+  const nextEncounter = encounterDepths.find((hazardDepth) => hazardDepth > depth);
+  assert(nextEncounter && nextEncounter - depth >= 2, "Shard routes must not overlap the next hazard plane");
+}
+assert(Math.hypot(.95, .18) > .42, "The central gate route must clear the collision radius");
 assert.match(js, /h\.z\+12\.5/, "Hazard warning must be visible well before the collision plane");
 assert.match(js, /sector-progress-fill.*meters\/220\*100/, "Sector completion must be communicated through the live HUD");
 assert.match(js, /world\.hazards=world\.hazards\.filter\(h=>h\.z<world\.player\.z\+5\)/, "Sector 01 must retain hazards ahead of the player and discard passed hazards");
