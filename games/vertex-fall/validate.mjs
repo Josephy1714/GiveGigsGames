@@ -62,7 +62,7 @@ assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
 assert.match(sw, /vertex-fall-shell-v3/, "Service worker cache version must advance when production assets change");
 assert.match(sw, /"\.\/production\.css"/, "Offline precache must include the production presentation layer");
 assert.match(html, /production\.css/, "Production presentation layer must be loaded");
-assert.doesNotMatch(html, /\\\\n/, "HTML must not render escaped newline sequences as visible text");
+assert.doesNotMatch(html, /\\n/, "HTML must not render escaped newline sequences as visible text");
 assert.match(smoke, /#tutorial-start/, "Mobile smoke test must exercise first-flight onboarding");
 for (const mode of ["#play-endless", "#play-sector", "#play-daily", "#play-overdrive"]) assert(smoke.includes(mode), "Mobile smoke test must exercise " + mode);
 assert.match(smoke, /#settings-sound|#settings-haptics/, "Mobile smoke test must exercise settings controls");
