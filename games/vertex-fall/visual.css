@@ -114,3 +114,31 @@ body{overscroll-behavior:none}
 .vf-loader-wordmark em{font-style:normal;color:#73f2f6}
 @keyframes vf-spin{to{transform:rotate(360deg)}}@keyframes vf-core{to{transform:scale(1.14);filter:hue-rotate(25deg)}}
 @media(prefers-reduced-motion:reduce){.vf-loader-orbit:before,.vf-loader-orbit:after,.vf-loader-orbit i{animation:none}}
+
+/* Shop navigation and compact game labels */
+.shop-currency{display:flex;align-items:center;justify-content:center;gap:9px;width:max-content;margin:0 auto 16px;padding:9px 16px;border:1px solid #ffc65c66;border-radius:999px;background:linear-gradient(145deg,#49384c,#211b35);box-shadow:0 5px 14px #0008,inset 0 1px #ffffff22}
+.shop-currency span{color:#ffd36d;font-size:18px;text-shadow:0 0 14px #ffc65c99}
+.shop-currency strong{font:1000 13px var(--mono);letter-spacing:.08em;color:#fff1c6}
+.shop-tabs{display:flex;justify-content:center;gap:8px;margin:0 auto 18px}
+.shop-tabs button{min-width:88px;min-height:38px;padding:0 14px;border:1px solid #a995db55;border-radius:12px;background:linear-gradient(180deg,#292744,#17172d);color:#aaa4c6;font:900 9px var(--mono);letter-spacing:.1em;box-shadow:0 4px 0 #0a0a17}
+.shop-tabs button.active{border-color:#aef4f0;background:linear-gradient(180deg,#9b78ff,#6745c5);color:#fff;box-shadow:0 4px 0 #392568,0 0 18px #9772ff44}
+.shop-tabs button:active{transform:translateY(3px);box-shadow:0 1px 0 #0a0a17}
+.core-item[hidden]{display:none!important}
+#play-endless span{font-size:0}
+#play-endless span:after{content:"PLAY";font:1000 15px var(--mono);letter-spacing:.18em}
+#play-endless b{font-size:0}
+#play-endless b:after{content:"▶";font:900 16px system-ui}
+#play-daily>span,#play-overdrive>span{font-size:10px}
+#play-daily small,#play-overdrive small{display:none}
+#help-open{font-size:0!important}
+#help-open:after{content:"TUTORIAL";font:800 7px var(--mono)}
+#play-sector{font-size:0!important}
+#play-sector:after{content:"TRAINING";font:800 7px var(--mono)}
+#collection-button{font-size:0!important}
+#collection-button:after{content:"SHOP";font:800 7px var(--mono);color:#f2edff}
+#achievements-open{font-size:0!important}
+#achievements-open:after{content:"HONORS";font:800 7px var(--mono)}
+.tutorial-dialog .drawer-copy,.tutorial-steps span{display:none}
+.tutorial-dialog h2{text-align:center}
+.tutorial-steps>div{display:flex;align-items:center;min-height:48px}
+.tutorial-steps strong{font:900 10px var(--mono);color:#e8e0ff}
