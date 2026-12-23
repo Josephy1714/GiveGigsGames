@@ -51,7 +51,8 @@ assert.match(js, /tutorialComplete=true;save\(\)/, "Tutorial completion must per
 assert.match(js, /play-sector.*startRun\("sector01"\)/, "Authored Sector 01 must remain available as a distinct training run");
 assert.match(js, /profile\.modeRecords\.endless\.bestScore/, "Endless Descent must display its own independent personal record");
 assert.match(js, /function calculateRunScore\(meters,shards,comboBonus,overdriveBonus\)\{return Math\.floor\(meters\*10\+shards\*150\+comboBonus\+overdriveBonus\);\}/, "Run score must use one consistent cumulative scoring function");
-assert.match(js, /Object\.freeze\(\{id:runId,mode,distance:meters,score:runScore,shards:runShards,nearMisses:near,bestCombo,xp:/, "A completed run must be captured as one immutable result snapshot");
+assert.match(js, /function finish\(\)\{if\(gameState!=="playing"\|\|!runId\|\|profile\.processedRuns\.includes\(runId\)\)return;/, "Run completion must be idempotent before any UI or reward mutation");
+assert.match(js, /Object\.freeze\(\{id:runId,mode,distance:meters,score:runScore,shards:runShards,nearMisses:near,bestCombo,grade,sectorCleared:cleared,dailyRewardClaimed:mode==="daily"&&profile\.dailyRewardDate===today,xp:/, "A completed run must persist its grade, sector clear and daily reward receipt");
 assert.match(js, /profile\.processedRuns\.includes\(result\.id\)/, "Run rewards must be protected against duplicate result processing");
 assert.match(js, /profile\.lastRunResult=result/, "The latest completed run receipt must persist with the local profile");
 assert.match(js, /comboTimer=0/, "Combo decay timer must be initialized before the first gameplay update");
