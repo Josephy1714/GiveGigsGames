@@ -70,6 +70,10 @@ assert.match(js, /modeRecords:\{sector01:/, "Sector 01 must have a dedicated per
 assert.match(js, /briefingStep===3&&m>=172/, "Sector 01 must deliver a final-approach briefing");
 assert.match(js, /function briefing\(s\)/, "Sector 01 must expose persistent tutorial guidance");
 assert.match(js, /function clearInput\(\)/, "Input state must be cleared when focus or game state changes");
+assert.match(js, /preview\.className="core-preview"/, "Armory entries must include a visual core preview");
+assert.match(js, /row\.append\(preview,info,button\)/, "Armory cards must present preview, item details and action");
+assert.match(productionCss, /\.core-preview::before/, "Core previews must include a distinct containment-ring treatment");
+assert.match(productionCss, /\.core-item\.equipped \.core-preview/, "Equipped core must be visually distinguished");
 assert.match(js, /function pause\(\)\{if\(gameState!=="playing"\)return;clearInput\(\)/, "Pausing must release held movement inputs");
 assert.match(js, /window\.addEventListener\("blur",\(\)=>\{clearInput\(\)/, "Window blur must not leave movement input stuck");
 assert.match(js, /memory<=4\?1\.1:1\.35/, "Mobile rendering must adapt pixel density to device capability");
