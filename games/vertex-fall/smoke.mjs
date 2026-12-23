@@ -82,6 +82,7 @@ try {
   await page.locator("#exit-button").click();
   await page.locator("#play-overdrive").click();
   await page.locator("#hud").waitFor({state:"visible"});
+  if (!(await page.locator("#sector-progress").isHidden())) throw new Error("Overdrive must not show Sector 01 progress");
   await page.waitForTimeout(3400);
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
