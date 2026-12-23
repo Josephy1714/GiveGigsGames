@@ -70,6 +70,10 @@ assert.match(js, /modeRecords:\{sector01:/, "Sector 01 must have a dedicated per
 assert.match(js, /briefingStep===3&&m>=172/, "Sector 01 must deliver a final-approach briefing");
 assert.match(js, /function briefing\(s\)/, "Sector 01 must expose persistent tutorial guidance");
 assert.match(js, /function clearInput\(\)/, "Input state must be cleared when focus or game state changes");
+assert(ids.includes("result-grade") && ids.includes("result-analysis"), "Results must expose a run grade and contextual analysis");
+assert.match(js, /const cleared=mode==="sector01"&&meters>=220, grade=cleared\?"S"/, "Run grade must be tied to measured sector completion and distance");
+assert.match(js, /mode==="daily"\?"BREACH ENDED\."/ , "Daily Breach results must use mode-specific language");
+assert.match(productionCss, /\.result-hero/, "Results must have a deliberate performance hero layout");
 assert.match(js, /preview\.className="core-preview"/, "Armory entries must include a visual core preview");
 assert.match(js, /row\.append\(preview,info,button\)/, "Armory cards must present preview, item details and action");
 assert.match(productionCss, /\.core-preview::before/, "Core previews must include a distinct containment-ring treatment");
