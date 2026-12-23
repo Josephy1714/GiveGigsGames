@@ -22,7 +22,7 @@ const errors = [];
 page.on("pageerror", e => errors.push(e.message));
 page.on("console", msg => { if (msg.type()==="error") errors.push(msg.text()); });
 try {
-  await page.goto("http://127.0.0.1:4173/", { waitUntil:"networkidle" });
+  await page.goto("http://127.0.0.1:4173/?test=1", { waitUntil:"networkidle" });
   await page.locator("#home-screen").waitFor({state:"visible"});
   if ((await page.locator("body").innerText()).includes("\\n")) throw new Error("Visible escaped newline text found in mobile UI");
   await page.locator("#tutorial-dialog").waitFor({state:"visible"});
@@ -100,8 +100,20 @@ try {
   await page.locator("#home-screen").waitFor({state:"visible"});
   await page.locator("#collection-button").click();
   await page.locator("#collection-drawer").waitFor({state:"visible"});
+  await page.locator("#drawer-close").click();
+  const beforeClear = await page.evaluate(() => JSON.parse(localStorage.getItem("vertexFall.profile.v1") || "{}").shards || 0);
+  const clearReceipt = await page.evaluate(() => window.__VERTEX_TEST__?.forceSectorClear());
+  if (!clearReceipt?.sectorCleared || clearReceipt.grade !== "S") throw new Error("Sector 01 did not produce an S-grade clear receipt");
+  const afterFirstClear = await page.evaluate(() => JSON.parse(localStorage.getItem("vertexFall.profile.v1") || "{}"));
+  if (!afterFirstClear.clearedSectors?.includes("sector01") || afterFirstClear.shards < beforeClear + 150) throw new Error("First sector clear did not persist the campaign unlock and one-time reward");
+  const balanceAfterFirstClear = afterFirstClear.shards;
+  await page.evaluate(() => window.__VERTEX_TEST__?.forceSectorClear());
+  const afterReplayClear = await page.evaluate(() => JSON.parse(localStorage.getItem("vertexFall.profile.v1") || "{}"));
+  if (afterReplayClear.shards !== balanceAfterFirstClear) throw new Error("Sector clear bonus was paid more than once");
+  await page.reload({waitUntil:"networkidle"});
+  if (!(await page.locator("#play-sector").innerText()).includes("CLEARED")) throw new Error("Sector clear state did not survive reload");
   if (errors.length) throw new Error("Browser errors: " + errors.join(" | "));
-  console.log("PASS: mobile boot, WebGL render loop, all modes, pause/resume, settings persistence, completed-run results, saved progression receipt, replay, and core collection.");
+  console.log("PASS: mobile boot, WebGL render loop, all modes, pause/resume, settings persistence, completed-run results, saved progression receipt, replay, collection, S-grade sector clear, one-time reward, and reload persistence.");
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
