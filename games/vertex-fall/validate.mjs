@@ -31,8 +31,8 @@ for (const file of ["index.html", "game.css", "game.js", "manifest.webmanifest",
 }
 
 assert.match(js, /achievementDefs/, "Achievement definitions must exist");
-assert.match(js, /awardAchievements\\(\\)/, "Achievement rewards must be evaluated");
-assert.match(js, /profile.lifetimeNearMisses\\+=near/, "Near misses must feed lifetime progression");
+assert(js.includes("awardAchievements()"), "Achievement rewards must be evaluated");
+assert(js.includes("profile.lifetimeNearMisses+=near"), "Near misses must feed lifetime progression");
 assert.match(js, /modeRecords/, "Mode-specific records must be persisted");
 assert.match(js, /modeRecord\.bestScore/, "Mode-specific best score must be updated");
 assert.match(js, /mode==="daily"&&!daily\.rewarded/, "Daily reward must be restricted to Daily Breach");
