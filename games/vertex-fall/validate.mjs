@@ -8,6 +8,7 @@ const html = read("index.html");
 const js = read("game.js");
 const css = read("game.css");
 const productionCss = read("production.css");
+const smoke = read("smoke.mjs");
 const sw = read("service-worker.js");
 const manifest = read("manifest.webmanifest");
 
@@ -56,6 +57,9 @@ assert.doesNotMatch(css, /fonts\.googleapis\.com/, "First boot must not depend o
 assert.match(manifest, /"display"\s*:\s*"standalone"/, "PWA should launch in standalone display mode");
 assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
 assert.match(html, /production\.css/, "Production presentation layer must be loaded");
+assert.match(smoke, /#tutorial-start/, "Mobile smoke test must exercise first-flight onboarding");
+for (const mode of ["#play-endless", "#play-sector", "#play-daily", "#play-overdrive"]) assert(smoke.includes(mode), "Mobile smoke test must exercise " + mode);
+assert.match(smoke, /#settings-sound|#settings-haptics/, "Mobile smoke test must exercise settings controls");
 assert.doesNotMatch(html, /\\n\s*<link/, "Stylesheet links must use real line breaks");
 assert.match(js, /function buildSectorOne\(/, "Authored Sector 01 sequence must exist");
 const planSource = js.match(/const plan=(\[[\s\S]*?\]);/);
