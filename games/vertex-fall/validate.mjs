@@ -42,10 +42,12 @@ assert.doesNotMatch(css, /fonts\.googleapis\.com/, "First boot must not depend o
 assert.match(manifest, /"display"\s*:\s*"standalone"/, "PWA should launch in standalone display mode");
 assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
 assert.match(html, /production\.css/, "Production presentation layer must be loaded");
-assert.doesNotMatch(html, /\\\\n\s*<link/, "Stylesheet links must use real line breaks");
+assert.doesNotMatch(html, /\\n\s*<link/, "Stylesheet links must use real line breaks");
 assert.match(js, /function buildSectorOne\(/, "Authored Sector 01 sequence must exist");
 assert.match(js, /mode==="sector01"&&-p\.z>=220/, "Sector 01 must have a defined 220m finish gate");
 assert.match(js, /if\(m==="sector01"\)buildSectorOne\(\)/, "Sector 01 must load authored hazards and shard routes");
+assert.match(js, /modeRecords:\{sector01:/, "Sector 01 must have a dedicated personal record");
+assert.match(js, /briefingStep===3&&m>=172/, "Sector 01 must deliver a final-approach briefing");
 assert.match(productionCss, /env\(safe-area-inset-bottom/, "Mobile controls must respect device safe areas");
 assert.match(productionCss, /prefers-reduced-motion/, "Reduced-motion preferences must be respected");
 assert.match(js, /function env\(z\)/, "Production shaft environment renderer must exist");
