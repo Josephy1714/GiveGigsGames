@@ -51,9 +51,16 @@ try {
   await page.locator("#steering-sensitivity").evaluate(el=>{el.value="1.25";el.dispatchEvent(new Event("input",{bubbles:true}));});
   if (!(await page.locator("#sensitivity-value").innerText()).includes("1.25")) throw new Error("Steering sensitivity setting did not update");
   await page.locator("#settings-dialog button[value=close]").click();
+  await page.reload({waitUntil:"networkidle"});
+  await page.locator("#home-screen").waitFor({state:"visible"});
+  await page.locator("#settings-open").click();
+  await page.locator("#settings-dialog").waitFor({state:"visible"});
+  if (await page.locator("#settings-haptics").innerText() !== "OFF") throw new Error("Haptic preference did not persist across reload");
+  if (!(await page.locator("#sensitivity-value").innerText()).includes("1.25")) throw new Error("Steering sensitivity did not persist across reload");
+  await page.locator("#settings-dialog button[value=close]").click();
   await page.locator("#play-endless").click();
   await page.locator("#hud").waitFor({state:"visible"});
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(3400);
   if (!(await page.locator("#sector-progress").isHidden())) throw new Error("Endless Descent must not show the finite Sector 01 progress bar");
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
@@ -64,7 +71,7 @@ try {
   await page.locator("#home-screen").waitFor({state:"visible"});
   await page.locator("#play-daily").click();
   await page.locator("#hud").waitFor({state:"visible"});
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(3400);
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
   await page.locator("#play-overdrive").click();
