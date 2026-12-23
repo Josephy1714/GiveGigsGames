@@ -16,7 +16,7 @@ assert.equal(ids.length, new Set(ids).size, "HTML contains duplicate IDs");
 
 const required = [
   "game-canvas", "home-screen", "pause-screen", "result-screen", "sector-progress", "sector-progress-fill", "sector-briefing",
-  "play-endless", "play-sector", "play-daily", "play-overdrive", "endless-record",
+  "play-endless", "play-sector", "help-open", "tutorial-dialog", "tutorial-start", "tutorial-endless", "play-daily", "play-overdrive", "endless-record",
   "daily-record", "overdrive-record", "result-record", "collection-button",
   "sound-toggle", "fullscreen-toggle", "achievements-open", "achievements-dialog", "achievement-list", "achievement-count"
 ];
@@ -36,6 +36,8 @@ assert(js.includes("awardAchievements()"), "Achievement rewards must be evaluate
 assert(js.includes("profile.lifetimeNearMisses+=near"), "Near misses must feed lifetime progression");
 assert.match(js, /modeRecords/, "Mode-specific records must be persisted");
 assert.match(js, /play-endless.*startRun\("endless"\)/, "Endless Descent must launch the procedural endless mode");
+assert.match(js, /if\(!profile\.tutorialComplete\)\$\("tutorial-dialog"\)\.showModal\(\)/, "First-time pilots must receive the onboarding briefing");
+assert.match(js, /tutorialComplete=true;save\(\)/, "Tutorial completion must persist across launches");
 assert.match(js, /play-sector.*startRun\("sector01"\)/, "Authored Sector 01 must remain available as a distinct training run");
 assert.match(js, /profile\.modeRecords\.endless\.bestScore/, "Endless Descent must display its own independent personal record");
 assert.match(js, /function calculateRunScore\(meters,shards,comboBonus,overdriveBonus\)\{return Math\.floor\(meters\*10\+shards\*150\+comboBonus\+overdriveBonus\);\}/, "Run score must use one consistent cumulative scoring function");
