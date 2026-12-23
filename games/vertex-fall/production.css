@@ -186,3 +186,6 @@ button:focus-visible,a:focus-visible{
 .daily-directive-hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:min(100%,330px);align-self:center;margin-top:8px;padding:7px 8px;border:1px solid rgba(131,232,226,.2);background:rgba(4,12,17,.68);backdrop-filter:blur(8px)}.daily-directive-hud[hidden]{display:none}.daily-task{display:grid;gap:3px;text-align:center;min-width:0}.daily-task span{font:7px var(--mono);letter-spacing:.08em;color:#8ea6ad}.daily-task strong{font:700 9px var(--mono);color:#e4efee}.daily-task.complete strong{color:#8de6dc}.daily-task.complete span{color:#8de6dc}
 
 @media(min-width:701px){.daily-directive-hud{display:none!important}}
+
+/* Keep all run-state information grouped above the play field; pin controls to the lower safe area. */
+.hud{justify-content:flex-start;gap:8px}.hud-bottom{margin-top:auto}
