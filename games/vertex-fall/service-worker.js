@@ -1,5 +1,5 @@
-const CACHE_NAME = "vertex-fall-shell-v2";
-const APP_FILES = ["./", "./index.html", "./game.css", "./game.js", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "vertex-fall-shell-v3";
+const APP_FILES = ["./", "./index.html", "./game.css", "./production.css", "./game.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
