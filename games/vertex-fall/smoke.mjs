@@ -87,6 +87,8 @@ try {
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
   if (errors.length) throw new Error("Browser errors: " + errors.join(" | "));
+  const encounterProbe = await page.evaluate(() => window.__VERTEX_TEST__?.probeEndlessSpawn());
+  if (!encounterProbe || encounterProbe.hazards < 4 || encounterProbe.shards < 8 || !(encounterProbe.firstHazard < 0)) throw new Error("Endless spawn discarded forward hazards or shard routes: " + JSON.stringify(encounterProbe));
   await page.locator("#play-endless").click();
   await page.locator("#hud").waitFor({state:"visible"});
   await page.locator("#result-screen").waitFor({state:"visible",timeout:45000});
