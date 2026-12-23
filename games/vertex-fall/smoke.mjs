@@ -27,17 +27,6 @@ try {
   await page.locator("#tutorial-dialog").waitFor({state:"visible"});
   await page.locator("#tutorial-start").click();
   await page.locator("#hud").waitFor({state:"visible"});
-  await page.waitForTimeout(700);
-  if (!(await page.locator("#sector-progress").isHidden())) throw new Error("Endless Descent must not show the finite Sector 01 progress bar");
-  await page.locator("#pause-button").click();
-  await page.locator("#pause-screen").waitFor({state:"visible"});
-  await page.locator("#resume-button").click();
-  await page.locator("#pause-screen").waitFor({state:"hidden"});
-  await page.locator("#pause-button").click();
-  await page.locator("#exit-button").click();
-  await page.locator("#home-screen").waitFor({state:"visible"});
-  await page.locator("#play-sector").click();
-  await page.locator("#hud").waitFor({state:"visible"});
   await page.locator("#sector-progress").waitFor({state:"visible"});
   await page.waitForTimeout(3400);
   await page.locator("#sector-briefing").waitFor({state:"visible"});
@@ -47,6 +36,17 @@ try {
   await page.locator("#resume-button").click();
   await page.locator("#pause-screen").waitFor({state:"hidden"});
   await page.screenshot({ path:"sector-01-mobile-smoke.png", fullPage:false });
+  await page.locator("#pause-button").click();
+  await page.locator("#exit-button").click();
+  await page.locator("#home-screen").waitFor({state:"visible"});
+  await page.locator("#play-endless").click();
+  await page.locator("#hud").waitFor({state:"visible"});
+  await page.waitForTimeout(700);
+  if (!(await page.locator("#sector-progress").isHidden())) throw new Error("Endless Descent must not show the finite Sector 01 progress bar");
+  await page.locator("#pause-button").click();
+  await page.locator("#exit-button").click();
+  await page.locator("#home-screen").waitFor({state:"visible"});
+
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
   await page.locator("#home-screen").waitFor({state:"visible"});
