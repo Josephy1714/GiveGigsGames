@@ -71,7 +71,7 @@ assert.match(js, /profile\.modeRecords\.daily=\{bestScore:0,bestDistance:0\}/, "
 assert.doesNotMatch(css, /fonts\.googleapis\.com/, "First boot must not depend on a third-party font request");
 assert.match(manifest, /"display"\s*:\s*"standalone"/, "PWA should launch in standalone display mode");
 assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
-assert.match(sw, /vertex-fall-shell-v3/, "Service worker cache version must advance when production assets change");
+assert.match(sw, /vertex-fall-shell-v4/, "Service worker cache version must advance when production assets change");
 assert.match(sw, /"\.\/production\.css"/, "Offline precache must include the production presentation layer");
 assert.match(html, /production\.css/, "Production presentation layer must be loaded");
 assert.doesNotMatch(html, /\\n/, "HTML must not render escaped newline sequences as visible text");
