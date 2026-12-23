@@ -2,15 +2,15 @@
 
 **Created by Joseph Ombati — Creator & Game Director**
 
-A vertical 3D survival arcade game set inside a colossal energy megastructure. Steer an unstable energy core through rotating cutters, pulse gates, crush shutters and electrical fields. Collect shards, chain near-misses and use abilities to survive deeper sectors.
+A vertical 3D survival arcade game set inside a colossal energy megastructure. Pilot an unstable reactor core through rotating cutters, pulse gates and crush shutters; collect shards, chain near-misses and survive deeper sectors.
 
-## Development
+## Production branch
 
-This game is being developed independently in the GiveGigsGames fork on `feature/vertex-fall`. It will be added to the main catalogue only after gameplay, responsive behaviour and repository checks have been verified.
+The commercial rebuild is isolated on `production/vertex-fall-rebuild`. The existing `feature/vertex-fall` branch and repository `main` are not the production work target.
 
-Read [DESIGN.md](DESIGN.md) for the full game design, mechanics, art direction, retention systems, technical boundaries and acceptance gates.
+Read [DESIGN.md](DESIGN.md) for the original gameplay design and [PRODUCTION_BIBLE.md](PRODUCTION_BIBLE.md) for the production contract, experience map, technical direction and release gates.
 
-## Controls
+## Controls in the current runtime
 
 - **Touch:** drag to steer.
 - **Keyboard:** WASD / arrow keys to steer.
@@ -20,21 +20,32 @@ Read [DESIGN.md](DESIGN.md) for the full game design, mechanics, art direction, 
 - **F:** Overdrive.
 - **P / Escape:** pause.
 
-## Progress and online features
+## Progression currently implemented
 
-The preview build uses local browser persistence. Daily challenge seeds and local records can be deterministic, but global leaderboards, accounts and cloud synchronization must not be represented as available until a real backend is integrated and tested.
+- XP and pilot levels.
+- Shard collection and cosmetic core purchases/equipment.
+- Separate personal records for Endless Descent, Daily Breach and Overdrive.
+- Daily Breach seeded by UTC date, with a daily record reset at UTC rollover.
+- Daily reward eligibility restricted to Daily Breach.
+- Seven lifetime achievements with one-time shard rewards.
+- Local browser persistence with migration defaults.
 
-## Credits
+This is still local-only progression. There is no verified account system, cloud save, cross-device synchronization, server-authoritative economy or global leaderboard. Do not imply otherwise.
 
-- **Joseph Ombati** — Creator & Game Director.
-- Third-party libraries, fonts, audio and any licensed assets will be listed here with their exact sources and licences before release.
+## Audio and content status
 
-## Current implementation
+The current runtime still uses simple synthesized tones. A composed soundtrack, authored ambience, layered sound effects and a production audio mix are not yet delivered. The current renderer also remains a custom WebGL 1 implementation with procedural geometry. These are known production gaps, not features to market as finished.
 
-The feature branch now contains the standalone WebGL runtime, touch/keyboard/mouse controls, three run modes, hazard patterns, four active abilities, second-chance recovery, daily seeded challenge, local daily directives, local login streak, XP, shard rewards, cosmetic core collection, responsive layouts, fullscreen and install prompts. This is a local-preview implementation; browser/device verification and online services remain separate release gates.
+## Quality validation
 
-Global leaderboards, account login, cross-device cloud saves and live tournaments are not included because the current public testing environment does not expose a verified cloud-save or leaderboard API. The interface does not fabricate online players or scores.
+A dependency-free static quality check is available:
+
+```bash
+npm run check
+```
+
+It checks JavaScript syntax, duplicate/missing UI IDs, runtime DOM references, core progression contracts, offline-shell assets and external font dependencies. Passing these static checks does not replace browser gameplay, mobile-device, audio, performance, accessibility or save-recovery testing.
 
 ## Release status
 
-Preview implementation on `feature/vertex-fall`. Not yet merged to `main` or runtime-verified.
+**In production rebuild — not release-ready.** Keep this work isolated until the production acceptance matrix is complete. No changes have been merged to `main`, and no public catalogue release is authorized by this branch.
