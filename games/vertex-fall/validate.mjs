@@ -88,6 +88,10 @@ assert.match(productionCss, /\.pause-snapshot/, "Pause snapshot must have a dist
 assert.match(js, /window\.addEventListener\("blur",\(\)=>\{clearInput\(\)/, "Window blur must not leave movement input stuck");
 assert.match(js, /memory<=4\?1\.1:1\.35/, "Mobile rendering must adapt pixel density to device capability");
 assert.match(js, /now-lastRender>=1000\/30/, "Non-active screens must use a reduced render cadence to conserve battery");
+assert.match(js, /if\(!resizeDirty&&dpr===lastDpr\)return/, "Canvas sizing and projection work must be skipped when the viewport is unchanged");
+assert.match(js, /new ResizeObserver\(markResize\)/, "Canvas resolution must react to actual element resizing");
+assert.match(js, /if\(document\.hidden\)\{last=0;requestAnimationFrame\(frame\);return;\}/, "Hidden tabs must skip game rendering work");
+assert.match(js, /visibilitychange.*markResize\(\)/, "Returning to the game must refresh timing and viewport state");
 assert.match(js, /briefing\("READ THE ARMS · TIME YOUR CROSSING"\)/, "Sector 01 must update guidance for the hazard-reading beat");
 assert.match(productionCss, /\.sector-briefing\[hidden\]/, "Sector guidance must have a deliberate hidden state");
 assert.match(productionCss, /env\(safe-area-inset-bottom/, "Mobile controls must respect device safe areas");
