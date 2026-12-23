@@ -17,7 +17,7 @@ const required = [
   "game-canvas", "home-screen", "pause-screen", "result-screen",
   "play-endless", "play-daily", "play-overdrive", "endless-record",
   "daily-record", "overdrive-record", "result-record", "collection-button",
-  "sound-toggle", "fullscreen-toggle"
+  "sound-toggle", "fullscreen-toggle", "achievements-open", "achievements-dialog", "achievement-list", "achievement-count"
 ];
 for (const id of required) assert(ids.includes(id), "Missing required UI id: " + id);
 
@@ -30,6 +30,9 @@ for (const file of ["index.html", "game.css", "game.js", "manifest.webmanifest",
   assert(existsSync(join(root, file)), "Missing runtime asset: " + file);
 }
 
+assert.match(js, /achievementDefs/, "Achievement definitions must exist");
+assert.match(js, /awardAchievements\\(\\)/, "Achievement rewards must be evaluated");
+assert.match(js, /profile.lifetimeNearMisses\\+=near/, "Near misses must feed lifetime progression");
 assert.match(js, /modeRecords/, "Mode-specific records must be persisted");
 assert.match(js, /modeRecord\.bestScore/, "Mode-specific best score must be updated");
 assert.match(js, /mode==="daily"&&!daily\.rewarded/, "Daily reward must be restricted to Daily Breach");
