@@ -62,6 +62,11 @@ try {
   await page.locator("#hud").waitFor({state:"visible"});
   await page.waitForTimeout(3400);
   if (!(await page.locator("#sector-progress").isHidden())) throw new Error("Endless Descent must not show the finite Sector 01 progress bar");
+  await page.locator("#settings-open").click();
+  await page.locator("#settings-dialog").waitFor({state:"visible"});
+  await page.locator("#pause-screen").waitFor({state:"visible"});
+  await page.locator("#settings-dialog button[value=close]").click();
+  await page.locator("#resume-button").click();
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
   await page.locator("#home-screen").waitFor({state:"visible"});
