@@ -24,7 +24,8 @@ page.on("console", msg => { if (msg.type()==="error") errors.push(msg.text()); }
 try {
   await page.goto("http://127.0.0.1:4173/", { waitUntil:"networkidle" });
   await page.locator("#home-screen").waitFor({state:"visible"});
-  await page.locator("#play-endless").click();
+  await page.locator("#tutorial-dialog").waitFor({state:"visible"});
+  await page.locator("#tutorial-start").click();
   await page.locator("#hud").waitFor({state:"visible"});
   await page.waitForTimeout(700);
   if (!(await page.locator("#sector-progress").isHidden())) throw new Error("Endless Descent must not show the finite Sector 01 progress bar");
