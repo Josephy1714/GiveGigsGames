@@ -1,7 +1,7 @@
 # VERTEX: FALL — Commercial Production Bible
 
 **Creative owner:** Joseph Ombati  
-**Production branch:** `production/vertex-fall-rebuild`  
+**Production branch:** `production/vertex-fall-vertical-slice`  
 **Reference study:** Descent (VisionByte) screenshots supplied by the creator  
 **Target:** Premium, portrait-first mobile arcade game with desktop support  
 **Release status:** Production rebuild in progress — not release-ready
@@ -159,13 +159,13 @@ Only after all gates pass: production deployment, versioning, analytics with pri
 
 - Current renderer is custom WebGL 1 with simple procedural meshes and a single basic shader.
 - Current UI is a desktop-oriented three-column shell adapted by CSS, not a native-feeling full-screen mobile game flow.
-- No cold-boot cinematic, loading manager, first-run tutorial, full settings system, achievements screen or player account flow.
+- No cold-boot cinematic or asset loading manager. A first-flight tutorial briefing, replayable help, basic sound/haptics/sensitivity settings and a local achievements screen are implemented; full graphics, accessibility, remapping and account settings are not.
 - Audio is synthesized with simple oscillator tones; no authored soundtrack, ambience or layered SFX mix.
 - Progression is localStorage-only and has no cloud account, cross-device sync or server-validated leaderboard.
-- Per-mode records are not implemented despite being required by the design.
-- Daily objectives and rewards need a formal claim/transaction model.
-- The service worker and offline path require real cold-cache/offline verification.
-- Browser gameplay, performance and device testing have not yet been verified.
+- Separate local records exist for Endless Descent, Daily Breach, Overdrive and Sector 01 Training; there is no global leaderboard.
+- Daily objectives and rewards are local-only; a durable reward receipt ledger and server-authoritative idempotency are not implemented.
+- Service worker cache version 3 precaches the production stylesheet, but cold-cache updates and offline recovery still require real-browser verification.
+- A Playwright mobile-browser smoke path now covers onboarding, settings persistence and all four run entries. Full playthroughs, collision fairness, frame pacing, thermal behaviour and real-device coverage remain unverified.
 
 ## 10. Release truth
 
