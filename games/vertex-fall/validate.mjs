@@ -15,7 +15,7 @@ const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
 assert.equal(ids.length, new Set(ids).size, "HTML contains duplicate IDs");
 
 const required = [
-  "game-canvas", "home-screen", "pause-screen", "result-screen", "sector-progress", "sector-progress-fill", "sector-briefing",
+  "settings-dialog", "settings-open", "settings-sound", "settings-haptics", "steering-sensitivity", "sensitivity-value", "game-canvas", "home-screen", "pause-screen", "result-screen", "sector-progress", "sector-progress-fill", "sector-briefing",
   "play-endless", "play-sector", "help-open", "tutorial-dialog", "tutorial-start", "tutorial-endless", "play-daily", "play-overdrive", "endless-record",
   "daily-record", "overdrive-record", "result-record", "collection-button",
   "sound-toggle", "fullscreen-toggle", "achievements-open", "achievements-dialog", "achievement-list", "achievement-count"
@@ -37,6 +37,10 @@ assert(js.includes("profile.lifetimeNearMisses+=near"), "Near misses must feed l
 assert.match(js, /modeRecords/, "Mode-specific records must be persisted");
 assert.match(js, /play-endless.*startRun\("endless"\)/, "Endless Descent must launch the procedural endless mode");
 assert.match(js, /if\(!profile\.tutorialComplete\)\$\("tutorial-dialog"\)\.showModal\(\)/, "First-time pilots must receive the onboarding briefing");
+assert.match(js, /prefs\.sensitivity,-3\.45,3\.45/, "Steering sensitivity must affect touch steering");
+assert.match(js, /5\.6\*prefs\.sensitivity/, "Steering sensitivity must affect keyboard steering");
+assert.match(js, /if\(haptics&&navigator\.vibrate\)/, "Haptic feedback must respect its setting");
+assert.match(js, /write\(SETTINGS,prefs\)/, "Flight settings must persist locally");
 assert.match(js, /tutorialComplete=true;save\(\)/, "Tutorial completion must persist across launches");
 assert.match(js, /play-sector.*startRun\("sector01"\)/, "Authored Sector 01 must remain available as a distinct training run");
 assert.match(js, /profile\.modeRecords\.endless\.bestScore/, "Endless Descent must display its own independent personal record");
