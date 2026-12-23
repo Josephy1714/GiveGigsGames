@@ -42,6 +42,7 @@ assert.match(js, /prefs\.sensitivity,-3\.45,3\.45/, "Steering sensitivity must a
 assert.match(js, /5\.6\*prefs\.sensitivity/, "Steering sensitivity must affect keyboard steering");
 assert.match(js, /if\(haptics&&navigator\.vibrate\)/, "Haptic feedback must respect its setting");
 assert.match(js, /write\(SETTINGS,prefs\)/, "Flight settings must persist locally");
+assert.match(js, /const read=\(k,f\)=>[\s\S]*?const prefs=Object\.assign\(\{sound:true,haptics:true,sensitivity:1\},read\(SETTINGS,\{\}\)\)/, "Settings must load only after the storage helper is initialized");
 assert.match(js, /tutorialComplete=true;save\(\)/, "Tutorial completion must persist across launches");
 assert.match(js, /play-sector.*startRun\("sector01"\)/, "Authored Sector 01 must remain available as a distinct training run");
 assert.match(js, /profile\.modeRecords\.endless\.bestScore/, "Endless Descent must display its own independent personal record");
