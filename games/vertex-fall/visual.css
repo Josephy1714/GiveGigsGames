@@ -228,3 +228,7 @@ body{overscroll-behavior:none}
 #settings-open svg{width:22px;height:22px;fill:none;stroke:#f3edff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px #b79aff88)}
 .mobile-pilot-card{right:74px}
 @media(min-width:760px){.mobile-pilot-card{right:auto}}
+
+/* Keep the bottom navigation clear of mode-selection hit targets on short phones. */
+.home-copy{margin:0 auto 104px}
+@media(max-height:740px) and (max-width:700px){.home-copy{margin-bottom:82px}.home-screen{padding-bottom:calc(94px + env(safe-area-inset-bottom))}}
