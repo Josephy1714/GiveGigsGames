@@ -26,6 +26,9 @@ try {
   await page.locator("#home-screen").waitFor({state:"visible"});
   await page.locator("#tutorial-dialog").waitFor({state:"visible"});
   await page.locator("#tutorial-start").click();
+  await page.waitForTimeout(150);
+  if (errors.length) throw new Error("First-flight launch errors: " + errors.join(" | "));
+  if (await page.locator("#tutorial-dialog").isVisible()) throw new Error("First-flight launch did not close the briefing");
   await page.locator("#hud").waitFor({state:"visible"});
   await page.locator("#sector-progress").waitFor({state:"visible"});
   await page.waitForTimeout(3400);
