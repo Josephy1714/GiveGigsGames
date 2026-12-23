@@ -25,6 +25,12 @@ try {
   await page.goto("http://127.0.0.1:4173/", { waitUntil:"networkidle" });
   await page.locator("#home-screen").waitFor({state:"visible"});
   await page.locator("#tutorial-dialog").waitFor({state:"visible"});
+  await page.locator("#settings-open").click();
+  await page.locator("#settings-dialog").waitFor({state:"visible"});
+  await page.locator("#settings-haptics").click();
+  await page.locator("#steering-sensitivity").fill("1.25");
+  if (!(await page.locator("#sensitivity-value").innerText()).includes("1.25")) throw new Error("Steering sensitivity setting did not update");
+  await page.locator("#settings-dialog button[value=close]").click();
   await page.locator("#tutorial-start").click();
   await page.locator("#hud").waitFor({state:"visible"});
   await page.locator("#sector-progress").waitFor({state:"visible"});
