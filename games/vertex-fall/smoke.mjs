@@ -65,10 +65,6 @@ try {
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
   await page.locator("#home-screen").waitFor({state:"visible"});
-
-  await page.locator("#pause-button").click();
-  await page.locator("#exit-button").click();
-  await page.locator("#home-screen").waitFor({state:"visible"});
   await page.locator("#play-daily").click();
   await page.locator("#hud").waitFor({state:"visible"});
   await page.waitForTimeout(3400);
@@ -76,7 +72,7 @@ try {
   await page.locator("#exit-button").click();
   await page.locator("#play-overdrive").click();
   await page.locator("#hud").waitFor({state:"visible"});
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(3400);
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
   if (errors.length) throw new Error("Browser errors: " + errors.join(" | "));
