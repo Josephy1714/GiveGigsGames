@@ -15,7 +15,7 @@ const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
 assert.equal(ids.length, new Set(ids).size, "HTML contains duplicate IDs");
 
 const required = [
-  "game-canvas", "home-screen", "pause-screen", "result-screen",
+  "game-canvas", "home-screen", "pause-screen", "result-screen", "sector-progress", "sector-progress-fill",
   "play-endless", "play-daily", "play-overdrive", "endless-record",
   "daily-record", "overdrive-record", "result-record", "collection-button",
   "sound-toggle", "fullscreen-toggle", "achievements-open", "achievements-dialog", "achievement-list", "achievement-count"
@@ -44,6 +44,8 @@ assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
 assert.match(html, /production\.css/, "Production presentation layer must be loaded");
 assert.doesNotMatch(html, /\\n\s*<link/, "Stylesheet links must use real line breaks");
 assert.match(js, /function buildSectorOne\(/, "Authored Sector 01 sequence must exist");
+assert.match(js, /h\.z\+12\.5/, "Hazard warning must be visible well before the collision plane");
+assert.match(js, /sector-progress-fill.*meters\/220\*100/, "Sector completion must be communicated through the live HUD");
 assert.match(js, /world\.hazards=world\.hazards\.filter\(h=>h\.z<world\.player\.z\+5\)/, "Sector 01 must retain hazards ahead of the player and discard passed hazards");
 assert.match(js, /world\.shards=world\.shards\.filter\(s=>!s\.taken&&s\.z<world\.player\.z\+5\)/, "Sector 01 must retain uncollected shard routes ahead of the player");
 assert.match(js, /\[-4,-\.18,-\.95,-\.18\],\[\.95,-\.18,4,-\.18\]/, "Pulse gate must preserve a generous central safe corridor");
