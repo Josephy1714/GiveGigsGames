@@ -54,7 +54,13 @@ const I=()=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
 function T(x,y,z){const m=I();m[12]=x;m[13]=y;m[14]=z;return m;}function S(x,y,z){const m=I();m[0]=x;m[5]=y;m[10]=z;return m;}
 function RX(a){const c=Math.cos(a),s=Math.sin(a),m=I();m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;}function RZ(a){const c=Math.cos(a),s=Math.sin(a),m=I();m[0]=c;m[1]=s;m[4]=-s;m[5]=c;return m;}
-function model(x,y,z,sx,sy,sz,rz=0,rx=0){return mul(T(x,y,z),mul(RZ(rz),mul(RX(rx),S(sx,sy,sz))));}
+function model(x,y,z,sx,sy,sz,rz=0,rx=0){
+ const cz=Math.cos(rz),szn=Math.sin(rz),cx=Math.cos(rx),sxn=Math.sin(rx),m=new Float32Array(16);
+ m[0]=cz*sx;m[1]=szn*sx;m[2]=0;m[3]=0;
+ m[4]=-szn*cx*sy;m[5]=cz*cx*sy;m[6]=sxn*sy;m[7]=0;
+ m[8]=szn*sxn*sz;m[9]=-cz*sxn*sz;m[10]=cx*sz;m[11]=0;
+ m[12]=x;m[13]=y;m[14]=z;m[15]=1;return m;
+}
 function persp(f,asp,n,far){const q=1/Math.tan(f/2),nf=1/(n-far),m=new Float32Array(16);m[0]=q/asp;m[5]=q;m[10]=(far+n)*nf;m[11]=-1;m[14]=2*far*n*nf;return m;}
 function look(eye,center,up){const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l);},sub=(a,b)=>a.map((v,i)=>v-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),z=norm(sub(eye,center)),x=norm(cross(up,z)),y=cross(z,x),m=I();m[0]=x[0];m[1]=y[0];m[2]=z[0];m[4]=x[1];m[5]=y[1];m[6]=z[1];m[8]=x[2];m[9]=y[2];m[10]=z[2];m[12]=-dot(x,eye);m[13]=-dot(y,eye);m[14]=-dot(z,eye);return m;}
 function draw(m,mat,c,e=[0,0,0]){gl.bindBuffer(gl.ARRAY_BUFFER,m.pb);gl.enableVertexAttribArray(L.p);gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,m.nb);gl.enableVertexAttribArray(L.n);gl.vertexAttribPointer(L.n,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(L.m,false,mat);gl.uniform3fv(L.c,c);gl.uniform3fv(L.e,e);gl.drawArrays(gl.TRIANGLES,0,m.count);}
