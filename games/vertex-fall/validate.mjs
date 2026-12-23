@@ -128,6 +128,8 @@ assert.match(js, /if\(e\[0\]!==lastEmissive\[0\]\|\|e\[1\]!==lastEmissive\[1\]\|
 assert.match(js, /if\(document\.hidden\)\{last=0;requestAnimationFrame\(frame\);return;\}/, "Hidden tabs must skip game rendering work");
 assert.match(js, /visibilitychange.*markResize\(\)/, "Returning to the game must refresh timing and viewport state");
 assert.match(js, /briefing\("READ THE ARMS · TIME YOUR CROSSING"\)/, "Sector 01 must update guidance for the hazard-reading beat");
+assert.match(js, /if\(mode==="sector01"\)\{briefing\("DRAG TO STEER · FIND THE OPENING"\);briefingStep=1;\}/, "Persistent Sector 01 guidance must not be duplicated by a transient toast");
+assert.doesNotMatch(js, /briefing\("[^"]+"\);toast\("[^"]+"\)/, "Tutorial guidance must not render duplicate transient notifications");
 assert.match(productionCss, /\.sector-briefing\[hidden\]/, "Sector guidance must have a deliberate hidden state");
 assert.match(productionCss, /\.hud\{justify-content:flex-start;gap:8px\}\.hud-bottom\{margin-top:auto\}/, "Run information must stay grouped at the top while controls remain anchored at the bottom");
 assert.match(productionCss, /env\(safe-area-inset-bottom/, "Mobile controls must respect device safe areas");
