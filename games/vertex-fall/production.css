@@ -1,0 +1,114 @@
+/* VERTEX: FALL — production vertical-slice presentation layer.
+   Kept separate from the prototype stylesheet so the production pass is auditable. */
+:root{
+  --vf-ink:#070b0f;
+  --vf-panel:#0b1218;
+  --vf-steel:#9aabb3;
+  --vf-cyan:#8cf4e9;
+  --vf-amber:#efb56e;
+}
+html{background:var(--vf-ink);overscroll-behavior:none}
+body{background:var(--vf-ink);overscroll-behavior-y:contain}
+button{ -webkit-tap-highlight-color:transparent; }
+button:focus-visible,a:focus-visible{
+  outline:2px solid var(--vf-cyan);
+  outline-offset:3px;
+}
+.primary-button,.secondary-button,.ability-button,.pause-button,.icon-button,.quiet-button,.text-button{
+  -webkit-user-select:none;user-select:none;
+}
+.primary-button:active,.secondary-button:active,.ability-button:active,.pause-button:active{
+  transform:translateY(1px) scale(.985);
+}
+.arena{
+  background:
+    radial-gradient(ellipse at 50% 42%,rgba(27,80,82,.18),transparent 48%),
+    linear-gradient(180deg,#080e13 0%,#05090d 100%);
+  border-color:rgba(140,244,233,.22);
+  box-shadow:0 22px 80px rgba(0,0,0,.42),inset 0 0 70px rgba(22,73,78,.08);
+}
+.arena-vignette{
+  background:
+    linear-gradient(180deg,rgba(3,7,10,.52),transparent 18%,transparent 76%,rgba(3,7,10,.72)),
+    radial-gradient(ellipse at center,transparent 42%,rgba(1,4,7,.38) 100%);
+}
+.brand-symbol i:first-child{box-shadow:0 0 14px rgba(140,244,233,.35)}
+.topbar{background:rgba(7,11,15,.92);backdrop-filter:blur(14px)}
+.primary-button{box-shadow:0 7px 24px rgba(140,244,233,.11)}
+.secondary-button{background:linear-gradient(145deg,rgba(17,29,37,.9),rgba(8,15,20,.92))}
+.ability-button{
+  min-height:44px;
+  background:linear-gradient(180deg,rgba(19,31,39,.96),rgba(8,15,20,.98));
+  border-color:rgba(180,211,218,.22);
+  transition:border-color .16s,background .16s,transform .12s;
+}
+.ability-button.active{
+  border-color:rgba(140,244,233,.82);
+  background:linear-gradient(180deg,rgba(23,66,68,.92),rgba(8,24,28,.98));
+}
+.hud{ text-shadow:0 2px 12px rgba(0,0,0,.8); }
+.hud-label{color:#b2c4ca}
+.toast{border-color:rgba(140,244,233,.42);box-shadow:0 12px 34px rgba(0,0,0,.4)}
+.screen{backdrop-filter:blur(1.5px)}
+.pause-screen,.result-screen{backdrop-filter:blur(14px);background:rgba(4,9,13,.88)}
+.site-footer{background:#070b0f}
+@media(max-width:700px){
+  html,body{height:100%;min-height:100%;overflow:hidden}
+  .app-shell{height:100svh;min-height:0;overflow:hidden}
+  .topbar{height:50px;min-height:50px;padding:0 13px}
+  .topbar-meta{gap:9px}
+  .topbar-meta .online-indicator,.topbar-meta>span:nth-child(2),.meta-divider{display:none}
+  .topbar-meta .icon-button{font-size:8px;padding:8px 2px}
+  .layout{
+    flex:1;min-height:0;height:calc(100svh - 50px - 44px);
+    padding:7px 8px 8px;gap:0;overflow:hidden;
+  }
+  .arena-column{flex:1;min-height:0;gap:7px}
+  .arena{
+    flex:1;min-height:0;height:auto;max-height:none;
+    aspect-ratio:auto;border-radius:2px;
+  }
+  .screen{padding:clamp(20px,6vw,28px) clamp(18px,5.5vw,24px)}
+  .home-copy{width:100%;max-width:390px;margin:auto 0}
+  .home-screen .eyebrow{font-size:8px;letter-spacing:.13em;margin-bottom:18px}
+  .home-screen h1{font-size:clamp(60px,17vw,78px);line-height:.8;letter-spacing:-.035em}
+  .hero-description{max-width:270px;font-size:11px;line-height:1.65;margin:17px 0 21px}
+  .hero-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .hero-actions .primary-button{grid-column:1/-1;min-height:50px}
+  .hero-actions .secondary-button{min-height:54px;width:100%;padding:7px 10px;gap:4px}
+  .secondary-button>span{font-size:9px}
+  .secondary-button small{font-size:7px;letter-spacing:.04em}
+  .mode-note{margin-top:18px;gap:7px;font-size:7px;flex-wrap:wrap}
+  .mode-line{width:20px}
+  .home-utility-actions{gap:14px;margin-top:10px}
+  .home-utility-actions .quiet-button{font-size:8px;min-height:28px}
+  .home-bottom{left:18px;right:18px;bottom:10px;font-size:6px;letter-spacing:.09em}
+  .arena-controls{min-height:44px;flex:none;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .ability-bar{gap:6px}
+  .ability-button{height:42px;min-height:42px;padding:5px 8px}
+  .ability-button strong{font-size:8px}
+  .ability-key{font-size:7px;right:5px;top:4px}
+  .site-footer{display:none}
+  .hud{padding:13px 12px}
+  .hud-top strong{font-size:22px}
+  .hud-bottom{padding-bottom:3px}
+  .pause-button{width:42px;height:42px}
+  .result-screen,.pause-screen{padding:24px 20px}
+  .result-screen h2,.pause-screen h2{font-size:clamp(36px,10vw,52px)}
+  .result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .drawer-panel{padding:28px 22px calc(28px + env(safe-area-inset-bottom,0px))}
+}
+@media(max-height:700px) and (max-width:700px){
+  .home-screen{padding-top:15px;padding-bottom:15px}
+  .home-screen .eyebrow{margin-bottom:12px}
+  .home-screen h1{font-size:clamp(50px,14vw,64px)}
+  .hero-description{margin:12px 0 14px}
+  .hero-actions .primary-button{min-height:44px}
+  .hero-actions .secondary-button{min-height:46px}
+  .mode-note{margin-top:12px}
+  .home-utility-actions{margin-top:5px}
+  .home-bottom{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+}
