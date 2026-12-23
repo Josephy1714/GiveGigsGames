@@ -1,0 +1,28 @@
+name: VERTEX FALL Quality Gate
+
+on:
+  push:
+    branches:
+      - production/vertex-fall-rebuild
+  pull_request:
+    paths:
+      - "games/vertex-fall/**"
+      - ".github/workflows/vertex-fall-quality.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  static-quality:
+    name: Static and progression checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate game runtime
+        working-directory: games/vertex-fall
+        run: npm run check
