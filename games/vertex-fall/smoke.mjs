@@ -28,7 +28,7 @@ try {
   await page.locator("#settings-open").click();
   await page.locator("#settings-dialog").waitFor({state:"visible"});
   await page.locator("#settings-haptics").click();
-  await page.locator("#steering-sensitivity").fill("1.25");
+  await page.locator("#steering-sensitivity").evaluate(el=>{el.value="1.25";el.dispatchEvent(new Event("input",{bubbles:true}));});
   if (!(await page.locator("#sensitivity-value").innerText()).includes("1.25")) throw new Error("Steering sensitivity setting did not update");
   await page.locator("#settings-dialog button[value=close]").click();
   await page.locator("#tutorial-start").click();
