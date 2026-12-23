@@ -189,3 +189,62 @@ button:focus-visible,a:focus-visible{
 
 /* Keep all run-state information grouped above the play field; pin controls to the lower safe area. */
 .hud{justify-content:flex-start;gap:8px}.hud-bottom{margin-top:auto}
+
+
+/* Premium control treatment: layered surfaces, deliberate depth, clear states. */
+button{font-family:inherit;touch-action:manipulation}
+.primary-button,.secondary-button,.ability-button,.pause-button,.icon-button,.quiet-button,.text-button,.setting-toggle,.core-item button,.drawer-close{
+  position:relative;isolation:isolate;transition:transform .16s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease,color .18s ease;
+}
+.primary-button{
+  min-height:56px;padding:0 20px;border:1px solid rgba(215,255,250,.82);
+  border-bottom-color:rgba(20,99,98,.9);border-radius:7px;
+  background:linear-gradient(180deg,#b8fff5 0%,#8cf4e9 42%,#55cfc8 100%);
+  color:#061517;box-shadow:0 2px 0 #247d7a,0 8px 22px rgba(57,211,202,.19),inset 0 1px 0 rgba(255,255,255,.78);
+  text-shadow:0 1px 0 rgba(255,255,255,.22);font-weight:800;letter-spacing:.095em;
+}
+.primary-button::after{
+  content:"";position:absolute;inset:1px;border-radius:5px;pointer-events:none;
+  background:linear-gradient(115deg,rgba(255,255,255,.22),transparent 38%,transparent 72%,rgba(0,50,50,.08));z-index:-1;
+}
+.primary-button:hover{background:linear-gradient(180deg,#d1fff9,#a0fff3 48%,#69e2d9);box-shadow:0 2px 0 #247d7a,0 12px 30px rgba(57,211,202,.27),inset 0 1px 0 #fff;transform:translateY(-2px)}
+.primary-button:active{transform:translateY(2px) scale(.99);box-shadow:0 0 0 #247d7a,0 3px 10px rgba(57,211,202,.16),inset 0 2px 5px rgba(0,55,55,.18)}
+.secondary-button{
+  min-height:56px;padding:10px 15px;border:1px solid rgba(177,211,219,.25);border-bottom-color:rgba(0,0,0,.7);border-radius:7px;
+  background:linear-gradient(155deg,rgba(31,49,60,.98),rgba(11,20,27,.98) 62%,rgba(7,13,18,.98));
+  box-shadow:0 3px 0 rgba(0,0,0,.52),0 8px 18px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.075);
+}
+.secondary-button::before{content:"";position:absolute;left:12px;right:12px;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(177,244,239,.26),transparent)}
+.secondary-button:hover{border-color:rgba(140,244,233,.72);background:linear-gradient(155deg,rgba(36,69,76,.98),rgba(12,26,32,.98) 62%,rgba(7,13,18,.98));box-shadow:0 3px 0 rgba(0,0,0,.52),0 10px 24px rgba(32,168,161,.13),inset 0 1px 0 rgba(255,255,255,.1);transform:translateY(-2px)}
+.secondary-button:active{transform:translateY(2px);box-shadow:0 0 0 rgba(0,0,0,.52),inset 0 2px 5px rgba(0,0,0,.35)}
+.ability-button{
+  min-height:48px;border-radius:6px;border:1px solid rgba(167,202,211,.25);border-bottom-color:rgba(0,0,0,.75);
+  box-shadow:0 3px 0 rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.07);
+}
+.ability-button:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 4px 0 rgba(0,0,0,.48),0 8px 18px rgba(72,203,195,.12),inset 0 1px 0 rgba(255,255,255,.1)}
+.ability-button.active{box-shadow:0 0 0 1px rgba(140,244,233,.14),0 0 20px rgba(75,224,211,.17),inset 0 1px 0 rgba(255,255,255,.12)}
+.pause-button,.icon-button{
+  border:1px solid rgba(168,202,211,.25);border-radius:5px;background:linear-gradient(180deg,rgba(29,45,54,.94),rgba(8,15,20,.98));
+  box-shadow:0 2px 0 rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);color:#d8e8e9;
+}
+.pause-button:hover,.icon-button:hover{border-color:rgba(140,244,233,.65);color:var(--vf-cyan);box-shadow:0 2px 0 rgba(0,0,0,.55),0 7px 18px rgba(72,203,195,.12)}
+.icon-button{padding:8px 10px;min-height:32px}
+.quiet-button{padding:10px 12px;border:1px solid rgba(150,190,199,.15);border-radius:5px;background:linear-gradient(180deg,rgba(18,31,39,.78),rgba(8,15,20,.7));box-shadow:inset 0 1px 0 rgba(255,255,255,.045);color:#c4d4d8}
+.quiet-button:hover{border-color:rgba(140,244,233,.5);background:rgba(22,48,54,.85);color:#efffff;transform:translateY(-1px)}
+.text-button{border-bottom:1px solid rgba(140,244,233,.22);padding:12px 8px}
+.text-button:hover{color:#eafffc;border-color:var(--vf-cyan);background:rgba(140,244,233,.045)}
+.setting-toggle,.core-item button{
+  border:1px solid rgba(140,244,233,.35);border-radius:5px;padding:9px 14px;
+  background:linear-gradient(180deg,rgba(23,51,57,.95),rgba(9,20,25,.98));color:var(--vf-cyan);
+  box-shadow:0 2px 0 rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.07);
+}
+.setting-toggle:hover,.core-item button:not(:disabled):hover{border-color:var(--vf-cyan);box-shadow:0 2px 0 rgba(0,0,0,.55),0 0 18px rgba(140,244,233,.12)}
+button:disabled{filter:saturate(.55);box-shadow:none}
+button:focus-visible{outline:2px solid #c3fff7;outline-offset:3px;box-shadow:0 0 0 5px rgba(140,244,233,.16)}
+@media(max-width:700px){
+ .primary-button,.secondary-button{min-height:50px;border-radius:6px}
+ .home-utility-actions{gap:7px}
+ .home-utility-actions .quiet-button{min-height:38px;padding:8px 9px;font-size:8px}
+ .ability-button{min-height:46px}
+}
+@media(prefers-reduced-motion:reduce){.primary-button,.secondary-button,.ability-button,.pause-button,.icon-button,.quiet-button,.text-button{transition:none}}
