@@ -16,7 +16,7 @@ assert.equal(ids.length, new Set(ids).size, "HTML contains duplicate IDs");
 
 const required = [
   "game-canvas", "home-screen", "pause-screen", "result-screen", "sector-progress", "sector-progress-fill", "sector-briefing",
-  "play-endless", "play-daily", "play-overdrive", "endless-record",
+  "play-endless", "play-sector", "play-daily", "play-overdrive", "endless-record",
   "daily-record", "overdrive-record", "result-record", "collection-button",
   "sound-toggle", "fullscreen-toggle", "achievements-open", "achievements-dialog", "achievement-list", "achievement-count"
 ];
@@ -35,6 +35,9 @@ assert.match(js, /achievementDefs/, "Achievement definitions must exist");
 assert(js.includes("awardAchievements()"), "Achievement rewards must be evaluated");
 assert(js.includes("profile.lifetimeNearMisses+=near"), "Near misses must feed lifetime progression");
 assert.match(js, /modeRecords/, "Mode-specific records must be persisted");
+assert.match(js, /play-endless.*startRun\("endless"\)/, "Endless Descent must launch the procedural endless mode");
+assert.match(js, /play-sector.*startRun\("sector01"\)/, "Authored Sector 01 must remain available as a distinct training run");
+assert.match(js, /profile\.modeRecords\.endless\.bestScore/, "Endless Descent must display its own independent personal record");
 assert.match(js, /function calculateRunScore\(meters,shards,comboBonus,overdriveBonus\)\{return Math\.floor\(meters\*10\+shards\*150\+comboBonus\+overdriveBonus\);\}/, "Run score must use one consistent cumulative scoring function");
 assert.match(js, /comboPoints\+=120\+combo\*35/, "Near-miss combo bonuses must accumulate instead of disappearing when the chain expires");
 assert.match(js, /comboPoints\+=combo\*35/, "Shard chain bonuses must accumulate across the complete run");
