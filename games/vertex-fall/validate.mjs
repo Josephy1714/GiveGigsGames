@@ -10,7 +10,7 @@ const css = read("game.css");
 const sw = read("service-worker.js");
 const manifest = read("manifest.webmanifest");
 
-const ids = [...html.matchAll(/\\bid="([^"]+)"/g)].map((m) => m[1]);
+const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
 assert.equal(ids.length, new Set(ids).size, "HTML contains duplicate IDs");
 
 const required = [
@@ -19,23 +19,23 @@ const required = [
   "daily-record", "overdrive-record", "result-record", "collection-button",
   "sound-toggle", "fullscreen-toggle"
 ];
-for (const id of required) assert(ids.includes(id), `Missing required UI id: ${id}`);
+for (const id of required) assert(ids.includes(id), "Missing required UI id: " + id);
 
-const referenced = [...js.matchAll(/\\$\\("([A-Za-z0-9_-]+)"\\)/g)].map((m) => m[1]);
+const referenced = [...js.matchAll(/\$\("([A-Za-z0-9_-]+)"\)/g)].map((m) => m[1]);
 for (const id of new Set(referenced)) {
-  assert(ids.includes(id), `Runtime references missing DOM id: ${id}`);
+  assert(ids.includes(id), "Runtime references missing DOM id: " + id);
 }
 
 for (const file of ["index.html", "game.css", "game.js", "manifest.webmanifest", "icon.svg"]) {
-  assert(existsSync(join(root, file)), `Missing runtime asset: ${file}`);
+  assert(existsSync(join(root, file)), "Missing runtime asset: " + file);
 }
 
-assert.match(js, /modeRecords/ , "Mode-specific records must be persisted");
-assert.match(js, /modeRecord\\.bestScore/ , "Mode-specific best score must be updated");
-assert.match(js, /mode==="daily"&&!daily\\.rewarded/ , "Daily reward must be restricted to Daily Breach");
-assert.match(js, /profile\\.modeRecords\\.daily=\\{bestScore:0,bestDistance:0\\}/, "Daily records must reset at UTC rollover");
-assert.doesNotMatch(css, /fonts\\.googleapis\\.com/, "First boot must not depend on a third-party font request");
-assert.match(manifest, /"display"\\s*:\\s*"standalone"/, "PWA should launch in standalone display mode");
+assert.match(js, /modeRecords/, "Mode-specific records must be persisted");
+assert.match(js, /modeRecord\.bestScore/, "Mode-specific best score must be updated");
+assert.match(js, /mode==="daily"&&!daily\.rewarded/, "Daily reward must be restricted to Daily Breach");
+assert.match(js, /profile\.modeRecords\.daily=\{bestScore:0,bestDistance:0\}/, "Daily records must reset at UTC rollover");
+assert.doesNotMatch(css, /fonts\.googleapis\.com/, "First boot must not depend on a third-party font request");
+assert.match(manifest, /"display"\s*:\s*"standalone"/, "PWA should launch in standalone display mode");
 assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
 
-console.log(`VERTEX: FALL static quality checks passed — ${ids.length} unique UI IDs, ${new Set(referenced).size} referenced IDs, required progression gates present.`);
+console.log("VERTEX: FALL static quality checks passed — " + ids.length + " unique UI IDs, " + new Set(referenced).size + " referenced IDs, required progression gates present.");
