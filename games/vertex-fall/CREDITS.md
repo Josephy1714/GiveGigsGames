@@ -15,7 +15,8 @@ Original game concept, gameplay direction, game systems, WebGL renderer implemen
 - Browser storage for local progression and daily challenge records.
 
 ## Typography
-Barlow Condensed, DM Mono and Manrope via Google Fonts. These typefaces are distributed under the SIL Open Font License (OFL); see the respective font project licences at [Google Fonts](https://fonts.google.com/).
+
+The interface uses system font stacks to avoid remote font dependencies and preserve offline operation.
 
 ## Third-party game assets
 The current implementation does not claim any third-party 3D model, music track or sound recording as original work. It uses authored geometric game elements and synthesised sound effects.
