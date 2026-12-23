@@ -29,6 +29,12 @@ The preview build uses local browser persistence. Daily challenge seeds and loca
 - **Joseph Ombati** — Creator & Game Director.
 - Third-party libraries, fonts, audio and any licensed assets will be listed here with their exact sources and licences before release.
 
+## Current implementation
+
+The feature branch now contains the standalone WebGL runtime, touch/keyboard/mouse controls, three run modes, hazard patterns, four active abilities, second-chance recovery, daily seeded challenge, local daily directives, local login streak, XP, shard rewards, cosmetic core collection, responsive layouts, fullscreen and install prompts. This is a local-preview implementation; browser/device verification and online services remain separate release gates.
+
+Global leaderboards, account login, cross-device cloud saves and live tournaments are not included because the current public testing environment does not expose a verified cloud-save or leaderboard API. The interface does not fabricate online players or scores.
+
 ## Release status
 
-Pre-production. Not yet released or runtime-verified.
+Preview implementation on `feature/vertex-fall`. Not yet merged to `main` or runtime-verified.
