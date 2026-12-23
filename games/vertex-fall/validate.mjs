@@ -129,6 +129,7 @@ assert.match(js, /if\(document\.hidden\)\{last=0;requestAnimationFrame\(frame\);
 assert.match(js, /visibilitychange.*markResize\(\)/, "Returning to the game must refresh timing and viewport state");
 assert.match(js, /briefing\("READ THE ARMS · TIME YOUR CROSSING"\)/, "Sector 01 must update guidance for the hazard-reading beat");
 assert.match(productionCss, /\.sector-briefing\[hidden\]/, "Sector guidance must have a deliberate hidden state");
+assert.match(productionCss, /\.hud\{justify-content:flex-start;gap:8px\}\.hud-bottom\{margin-top:auto\}/, "Run information must stay grouped at the top while controls remain anchored at the bottom");
 assert.match(productionCss, /env\(safe-area-inset-bottom/, "Mobile controls must respect device safe areas");
 assert.match(productionCss, /prefers-reduced-motion/, "Reduced-motion preferences must be respected");
 assert.match(js, /function env\(z\)/, "Production shaft environment renderer must exist");
