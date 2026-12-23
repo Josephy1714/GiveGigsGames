@@ -1,4 +1,5 @@
 name: VERTEX Production Checks
+# Production syntax and integrity gates; no public deployment is triggered.
 on:
   push:
     branches:
