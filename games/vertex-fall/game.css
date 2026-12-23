@@ -4,3 +4,5 @@
 .credits-dialog{width:min(440px,calc(100% - 28px));border:1px solid rgba(131,232,226,.28);background:#0d151b;color:var(--text);padding:30px;box-shadow:0 30px 100px rgba(0,0,0,.65)}.credits-dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(5px)}.credits-dialog h2{font:800 42px var(--display);margin:0 0 22px}.credits-dialog p:not(.eyebrow){font-size:12px;line-height:1.7;color:#a6b6bc;margin:14px 0}.credits-dialog strong{color:#edf5f4}.credits-dialog .primary-button{margin-top:20px}
 /* Production progression pass: make mode records readable without competing with the primary action. */
 .mode-record{display:block;margin-top:3px;color:#91aaa9!important;font:8px var(--mono)!important;letter-spacing:.06em;line-height:1.35}.primary-button .mode-record{color:#183638!important}.record-status{display:block;margin-top:8px;color:var(--amber);font:9px var(--mono);letter-spacing:.1em}.result-score{align-items:flex-start}
+
+.mode-note strong.mode-record{color:#e1efee;font:600 9px var(--mono);letter-spacing:.08em}.mode-note{flex-wrap:wrap}
