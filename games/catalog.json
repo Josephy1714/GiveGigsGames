@@ -741,6 +741,33 @@
       ],
       "runtimeType": "static",
       "packageBytes": 6445256
+    },
+    {
+      "slug": "vertex-fall",
+      "title": "VERTEX: FALL",
+      "description": "Pilot an unstable energy core through a colossal vertical megastructure. Read rotating cutters, pulse gates and moving shutters; collect shards, chain near-misses and survive deeper sectors.",
+      "genre": "3D Survival Arcade",
+      "tags": [
+        "Arcade",
+        "3D",
+        "Survival",
+        "Sci-Fi",
+        "Vertical Descent",
+        "Daily Challenge"
+      ],
+      "featured": false,
+      "recommended": false,
+      "entrypoint": "vertex-fall/index.html",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "controls": "Touch: drag to steer. Computer: WASD or arrow keys. Q Phase Shield, E Magnet, R Time Break, F Overdrive, P/Escape pause.",
+      "modes": [
+        "solo"
+      ],
+      "runtimeType": "static",
+      "status": "preview"
     }
   ]
 }

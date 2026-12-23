@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090d12">
+  <meta name="description" content="VERTEX: FALL — a vertical 3D survival arcade game created by Joseph Ombati.">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="game.css">
+  <title>VERTEX: FALL</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./index.html" aria-label="VERTEX: FALL home">
+        <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">VERTEX<span> / FALL</span></span>
+      </a>
+      <div class="topbar-meta"><span class="online-indicator"></span><span>SOLO FLIGHT</span><span class="meta-divider"></span><button id="fullscreen-toggle" class="icon-button" aria-label="Toggle fullscreen">FULLSCREEN</button><button id="install-button" class="icon-button" hidden>INSTALL APP</button><button id="sound-toggle" class="icon-button" aria-label="Toggle sound" title="Sound">SOUND ON</button></div>
+    </header>
+
+    <main class="layout">
+      <aside class="rail rail-left" aria-label="Player profile">
+        <div class="rail-section profile-block">
+          <p class="eyebrow">PILOT PROFILE</p>
+          <div class="pilot-row"><div class="pilot-mark">J</div><div><strong id="pilot-level">LEVEL 01</strong><span id="pilot-title">CORE INITIATE</span></div></div>
+          <div class="xp-track"><span id="xp-fill"></span></div>
+          <div class="micro-row"><span id="xp-label">0 / 250 XP</span><span id="shard-balance">0 SHARDS</span></div>
+        </div>
+        <div class="rail-section">
+          <p class="eyebrow">CAREER RECORD</p>
+          <div class="stat-line"><span>BEST DESCENT</span><strong id="best-distance">—</strong></div>
+          <div class="stat-line"><span>BEST SCORE</span><strong id="best-score">—</strong></div>
+          <div class="stat-line"><span>RUNS COMPLETED</span><strong id="runs-played">0</strong></div>
+        </div>
+        <div class="rail-footer"><span class="tiny-label">CREATED BY</span><strong>JOSEPH OMBATI</strong><span class="version-label">BUILD 0.1 · PREVIEW</span></div>
+      </aside>
+
+      <section class="arena-column" aria-label="Game arena">
+        <div class="arena" id="arena">
+          <canvas id="game-canvas" aria-label="VERTEX: FALL 3D game arena"></canvas>
+          <div class="arena-vignette" aria-hidden="true"></div>
+          <div class="hud" id="hud" hidden>
+            <div class="hud-top"><div><span class="hud-label">DESCENT</span><strong id="run-distance">0<span>m</span></strong></div><div class="hud-center"><span class="hud-label">SECTOR</span><strong id="run-sector">01</strong></div><div class="hud-right"><span class="hud-label">SCORE</span><strong id="run-score">000000</strong></div></div>
+            <div class="hud-bottom"><div class="combo-readout"><span class="hud-label">CHAIN</span><strong id="run-combo">×1.0</strong></div><div class="energy-readout"><span class="hud-label">ENERGY</span><div class="energy-track"><span id="energy-fill"></span></div></div><button id="pause-button" class="pause-button" aria-label="Pause run">Ⅱ</button></div>
+          </div>
+
+          <section class="screen home-screen" id="home-screen">
+            <div class="home-copy">
+              <p class="eyebrow"><span class="eyebrow-rule"></span> REACTOR DESCENT PROGRAM / 001</p>
+              <h1>THE WAY<br><em>IS DOWN.</em></h1>
+              <p class="hero-description">Pilot the unstable core. Read the machinery. Find the gap. Survive the fall.</p>
+              <div class="hero-actions"><button id="play-endless" class="primary-button"><span>BEGIN DESCENT</span><b>↗</b></button><button id="play-daily" class="secondary-button"><span>DAILY BREACH</span><small id="daily-date">TODAY'S SEQUENCE</small></button><button id="play-overdrive" class="secondary-button"><span>OVERDRIVE</span><small>HIGH-INTENSITY MODE</small></button></div>
+              <div class="mode-note"><span class="mode-index">01</span><span>ENDLESS DESCENT</span><span class="mode-line"></span><span>PERSONAL RECORD</span></div>
+            </div>
+            <div class="home-bottom"><span>WASD / ARROWS OR DRAG TO STEER</span><span>BUILT FOR TOUCH · KEYBOARD · MOUSE</span></div>
+          </section>
+
+          <section class="screen pause-screen" id="pause-screen" hidden>
+            <p class="eyebrow">FLIGHT INTERRUPTED</p><h2>HOLD POSITION.</h2><p>Your descent is paused. Take a breath, then return to the shaft.</p>
+            <button id="resume-button" class="primary-button"><span>RESUME FLIGHT</span><b>↗</b></button><button id="restart-button" class="text-button">RESTART RUN</button><button id="exit-button" class="text-button">RETURN TO HANGAR</button>
+          </section>
+
+          <section class="screen result-screen" id="result-screen" hidden>
+            <p class="eyebrow" id="result-kicker">DESCENT TERMINATED</p><h2 id="result-title">CORE LOST.</h2><p class="result-subtitle" id="result-subtitle">The shaft wins this round.</p>
+            <div class="result-score"><span>FINAL SCORE</span><strong id="result-score">000000</strong></div>
+            <div class="result-grid"><div><span>DISTANCE</span><strong id="result-distance">0m</strong></div><div><span>SHARDS</span><strong id="result-shards">0</strong></div><div><span>NEAR MISSES</span><strong id="result-nearmisses">0</strong></div><div><span>BEST CHAIN</span><strong id="result-chain">×1.0</strong></div></div>
+            <button id="again-button" class="primary-button"><span>RUN IT BACK</span><b>↗</b></button><button id="hangar-button" class="text-button">RETURN TO HANGAR</button>
+          </section>
+          <div class="countdown" id="countdown" hidden><span>3</span></div>
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        </div>
+        <div class="arena-controls">
+          <div class="control-hint"><span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span><span>STEER</span></div>
+          <div class="ability-bar" id="ability-bar">
+            <button class="ability-button" data-ability="phase" aria-label="Activate Phase Shield"><span class="ability-key">Q</span><strong>PHASE</strong><i id="phase-cooldown"></i></button>
+            <button class="ability-button" data-ability="magnet" aria-label="Activate Magnet Core"><span class="ability-key">E</span><strong>MAGNET</strong><i id="magnet-cooldown"></i></button>
+            <button class="ability-button" data-ability="time" aria-label="Activate Time Break"><span class="ability-key">R</span><strong>TIME</strong><i id="time-cooldown"></i></button>
+            <button class="ability-button" data-ability="overdrive" aria-label="Activate Overdrive"><span class="ability-key">F</span><strong>DRIVE</strong><i id="overdrive-cooldown"></i></button>
+          </div>
+          <div class="control-hint control-hint-right"><span>DRAG TO STEER</span><span class="mouse-icon">⌖</span></div>
+        </div>
+      </section>
+
+      <aside class="rail rail-right" aria-label="Daily briefing and missions">
+        <div class="rail-section daily-block">
+          <p class="eyebrow">DAILY BREACH <span class="live-dot"></span></p>
+          <div class="daily-date"><strong id="daily-day">—</strong><span id="daily-month">—</span></div>
+          <p class="rail-copy">One sequence. Same seed. Your best attempt today.</p>
+          <div class="stat-line"><span>YOUR DAILY BEST</span><strong id="daily-best">—</strong></div>
+          <div class="daily-status" id="daily-status">LOCAL CHALLENGE</div>
+        </div>
+        <div class="rail-section mission-block">
+          <p class="eyebrow">FLIGHT DIRECTIVES</p>
+          <div class="mission" data-mission="distance"><div class="mission-head"><strong>STAY IN THE SHAFT</strong><span id="mission-distance-value">0 / 60s</span></div><div class="mission-track"><span id="mission-distance-fill"></span></div><small>Survive for 60 seconds</small></div>
+          <div class="mission" data-mission="shards"><div class="mission-head"><strong>ENERGY RECOVERY</strong><span id="mission-shards-value">0 / 15</span></div><div class="mission-track"><span id="mission-shards-fill"></span></div><small>Collect 15 energy shards</small></div>
+          <div class="mission" data-mission="near"><div class="mission-head"><strong>THREAD THE NEEDLE</strong><span id="mission-near-value">0 / 5</span></div><div class="mission-track"><span id="mission-near-fill"></span></div><small>Earn 5 near-miss bonuses</small></div>
+        </div>
+        <div class="rail-section return-block"><p class="eyebrow">THE NEXT DESCENT</p><p class="rail-copy">Every run earns experience. Shards unlock new core finishes and trails.</p><button id="collection-button" class="quiet-button">CORE COLLECTION <span>↗</span></button></div>
+      </aside>
+    </main>
+
+    <div class="collection-drawer" id="collection-drawer" hidden>
+      <div class="drawer-backdrop" id="drawer-backdrop"></div><section class="drawer-panel" aria-label="Core collection"><button id="drawer-close" class="drawer-close" aria-label="Close collection">×</button><p class="eyebrow">PERSONAL ARMORY</p><h2>CORE COLLECTION</h2><p class="drawer-copy">Earn shards through play. Cosmetic cores never change competitive physics.</p><div class="core-list" id="core-list"></div></section>
+    </div>
+
+    <dialog id="credits-dialog" class="credits-dialog"><form method="dialog"><p class="eyebrow">GAME CREDITS</p><h2>VERTEX: FALL</h2><p><strong>Joseph Ombati</strong><br>Creator &amp; Game Director</p><p>Original game concept, gameplay systems, WebGL renderer, visual direction and interface.</p><p><strong>Publishing platform</strong><br>GiveGigsGames</p><p><strong>Typography</strong><br>Barlow Condensed, DM Mono and Manrope via Google Fonts (SIL Open Font License).</p><button class="primary-button" value="close">CLOSE CREDITS</button></form></dialog>
+  <footer class="site-footer"><span>VERTEX: FALL <span class="footer-separator">/</span> A GIVEGIGSGAMES ORIGINAL</span><span>CREATED BY JOSEPH OMBATI</span><button id="credits-open" class="icon-button">CREDITS</button><span>LOCAL PREVIEW BUILD · NO CLOUD SAVES</span></footer>
+  </div>
+  <script src="game.js" defer></script>
+</body>
+</html>
