@@ -2,16 +2,14 @@ name: Deploy GiveGigsGames to GitHub Pages
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - "games/asset-hub-campus-prototype/**"
       - ".github/workflows/deploy-asset-hub-prototype.yml"
   workflow_run:
-    workflows:
-      - VERTEX FALL Quality Gate
-    types:
-      - completed
+    workflows: ["VERTEX FALL Quality Gate"]
+    types: [completed]
+    branches: [production/vertex-fall-rebuild]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'production/vertex-fall-rebuild' && github.event.workflow_run.conclusion == 'success') }}
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Check out Asset Hub source
@@ -34,7 +32,7 @@ jobs:
           ref: main
           path: asset-hub-source
 
-      - name: Check out VERTEX: FALL production source
+      - name: Check out VERTEX FALL production source
         uses: actions/checkout@v4
         with:
           ref: production/vertex-fall-rebuild
@@ -45,7 +43,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validate VERTEX: FALL before publishing
+      - name: Validate VERTEX FALL before publishing
         working-directory: vertex-source/games/vertex-fall
         run: npm run check
 
@@ -62,7 +60,7 @@ jobs:
           path: _site
 
   deploy:
-    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'production/vertex-fall-rebuild' && github.event.workflow_run.conclusion == 'success') }}
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
