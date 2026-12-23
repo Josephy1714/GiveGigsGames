@@ -117,3 +117,19 @@ button:focus-visible,a:focus-visible{
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
+
+
+/* Armory presentation: each cosmetic is previewed as a distinct reactor core. */
+.core-item{display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;gap:14px;padding:15px 0}
+.core-preview{position:relative;width:50px;height:50px;display:grid;place-items:center;overflow:hidden;border:1px solid rgba(var(--core-color),.38);background:radial-gradient(circle at 50% 48%,rgba(var(--core-glow),.28),rgba(7,13,18,.96) 68%);box-shadow:inset 0 0 18px rgba(var(--core-glow),.16),0 0 18px rgba(var(--core-glow),.08)}
+.core-preview::before,.core-preview::after{content:"";position:absolute;border:1px solid rgba(var(--core-color),.5);border-radius:50%;transform:rotate(-28deg)}
+.core-preview::before{width:33px;height:13px;box-shadow:0 0 10px rgba(var(--core-glow),.3)}
+.core-preview::after{width:18px;height:36px;transform:rotate(34deg);border-color:rgba(220,247,245,.35)}
+.core-preview i{position:relative;z-index:1;width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,rgba(var(--core-color),.95) 34%,rgba(var(--core-glow),.9) 72%);box-shadow:0 0 9px rgba(var(--core-glow),.85),0 0 22px rgba(var(--core-glow),.48)}
+.core-copy{min-width:0}
+.core-copy strong{line-height:1.4}
+.core-copy small{line-height:1.5}
+.core-item.equipped .core-preview{border-color:rgba(var(--core-color),.9);box-shadow:inset 0 0 22px rgba(var(--core-glow),.24),0 0 22px rgba(var(--core-glow),.2)}
+.core-item button{white-space:nowrap;min-width:74px;transition:background .16s,border-color .16s,transform .16s}
+.core-item button:not(:disabled):hover{background:rgba(131,232,226,.1);border-color:var(--cyan);transform:translateY(-1px)}
+@media(max-width:420px){.core-item{grid-template-columns:46px minmax(0,1fr) auto;gap:10px}.core-preview{width:44px;height:44px}.core-item button{min-width:66px;padding:8px 7px}}
