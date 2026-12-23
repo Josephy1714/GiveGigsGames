@@ -30,10 +30,12 @@ for (const id of new Set(referenced)) {
   assert(ids.includes(id), "Runtime references missing DOM id: " + id);
 }
 
-for (const file of ["index.html", "game.css", "production.css", "visual.css", "visual.js", "game.js", "manifest.webmanifest", "icon.svg"]) {
+for (const file of ["index.html", "game.css", "production.css", "visual.css", "visual.js", "game.js", "manifest.webmanifest", "icon.svg", "art/reactor-core.svg"]) {
   assert(existsSync(join(root, file)), "Missing runtime asset: " + file);
 }
 
+assert.match(html, /art\/reactor-core\.svg/, "Loading and home screens must use the original reactor artwork");
+assert.match(sw, /art\/reactor-core\.svg/, "Original reactor artwork must be precached for offline boot");
 assert.match(js, /achievementDefs/, "Achievement definitions must exist");
 assert(js.includes("awardAchievements()"), "Achievement rewards must be evaluated");
 assert(js.includes("profile.lifetimeNearMisses+=near"), "Near misses must feed lifetime progression");
