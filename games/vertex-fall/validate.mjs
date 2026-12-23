@@ -61,6 +61,7 @@ assert.match(js, /overdriveBonus\+=Math\.max\(0,previousZ-p\.z\)\*5/, "Overdrive
 assert.match(js, /runScore=calculateRunScore\(meters,runShards,comboPoints,overdriveBonus\)/, "Results must use the same cumulative score as the live HUD");
 assert.match(js, /modeRecord\.bestScore/, "Mode-specific best score must be updated");
 assert.match(js, /mode==="daily"&&!daily\.rewarded/, "Daily reward must be restricted to Daily Breach");
+assert.match(js, /profile\.dailyRewardDate!==today/, "Daily reward must have a persistent date receipt to prevent duplicate claims after reload");
 assert.match(js, /profile\.modeRecords\.daily=\{bestScore:0,bestDistance:0\}/, "Daily records must reset at UTC rollover");
 assert.doesNotMatch(css, /fonts\.googleapis\.com/, "First boot must not depend on a third-party font request");
 assert.match(manifest, /"display"\s*:\s*"standalone"/, "PWA should launch in standalone display mode");
