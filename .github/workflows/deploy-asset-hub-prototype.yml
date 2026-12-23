@@ -2,14 +2,18 @@ name: Deploy GiveGigsGames to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - "games/asset-hub-campus-prototype/**"
       - ".github/workflows/deploy-asset-hub-prototype.yml"
   workflow_run:
-    workflows: ["VERTEX FALL Quality Gate"]
-    types: [completed]
-    branches: [production/vertex-fall-rebuild]
+    workflows:
+      - "VERTEX FALL Quality Gate"
+    types:
+      - completed
+    branches:
+      - production/vertex-fall-rebuild
   workflow_dispatch:
 
 permissions:
@@ -23,7 +27,6 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Check out Asset Hub source
@@ -31,36 +34,29 @@ jobs:
         with:
           ref: main
           path: asset-hub-source
-
       - name: Check out VERTEX FALL production source
         uses: actions/checkout@v4
         with:
           ref: production/vertex-fall-rebuild
           path: vertex-source
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
       - name: Validate VERTEX FALL before publishing
         working-directory: vertex-source/games/vertex-fall
         run: npm run check
-
       - name: Assemble combined static site
         run: |
           mkdir -p _site/vertex-fall
           cp -R asset-hub-source/games/asset-hub-campus-prototype/. _site/
           cp -R vertex-source/games/vertex-fall/. _site/vertex-fall/
           touch _site/.nojekyll
-
       - name: Upload combined Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-
   deploy:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
