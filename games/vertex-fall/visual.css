@@ -543,3 +543,7 @@ body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not(
   22%{opacity:1}
   100%{opacity:0;transform:scale(1.16)}
 }
+
+
+/* Failure/results must win the overlay stack and close hangar drawers before presentation. */
+#result-screen:not([hidden]){z-index:10001!important}
