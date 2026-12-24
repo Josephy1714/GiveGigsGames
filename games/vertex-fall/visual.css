@@ -411,8 +411,8 @@ body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not(
     backdrop-filter:blur(13px);
   }
   #home-screen .mobile-pilot-card{
-    position:fixed!important;
-    top:calc(60px + env(safe-area-inset-top))!important;
+    position:absolute!important;
+    top:calc(12px + env(safe-area-inset-top))!important;
     left:13px!important;
     right:13px!important;
     z-index:60!important;
