@@ -75,7 +75,9 @@ assert.match(js, /profile\.modeRecords\.daily=\{bestScore:0,bestDistance:0\}/, "
 assert.doesNotMatch(css, /fonts\.googleapis\.com/, "First boot must not depend on a third-party font request");
 assert.match(manifest, /"display"\s*:\s*"standalone"/, "PWA should launch in standalone display mode");
 assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
-assert.match(sw, /vertex-fall-shell-v12/, "Service worker cache version must advance when production assets change");
+assert.match(sw, /vertex-fall-shell-v14/, "Service worker cache version must advance when production assets change");
+assert.match(js, /const contact=d<\.7/, "Visible player-core radius must register hazard contact");
+assert.match(js, /ui\.result\.style\.zIndex="20"/, "Collision must explicitly reveal the results screen");
 assert.match(sw, /"\.\/production\.css"/, "Offline precache must include the production presentation layer");
 assert.match(sw, /"\.\/visual\.css"/, "Offline precache must include the immersive visual layer");
 assert.match(sw, /"\.\/visual\.js"/, "Offline precache must include the loading transition");
