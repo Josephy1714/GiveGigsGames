@@ -311,3 +311,40 @@ body{overscroll-behavior:none}
  .home-copy{position:relative;z-index:2}
  .home-utility-actions{position:relative!important;left:auto!important;right:auto!important;bottom:auto!important;margin:13px auto 0!important;padding:0!important;background:none!important;border:0!important}
 }
+
+/* Home hero: the reactor core is the visual centrepiece, not a static background. */
+.home-reactor-art{
+  top:17%;
+  width:min(88vw,390px);
+  z-index:0;
+  opacity:1;
+  transform-origin:50% 50%;
+  will-change:transform;
+  animation:home-reactor-hero 28s linear infinite;
+  filter:drop-shadow(0 0 26px #6feaff66) drop-shadow(0 0 70px #8d55ff35);
+}
+.mobile-pilot-card{z-index:3}
+.home-copy{position:relative;z-index:2}
+.home-utility-actions{z-index:4}
+@keyframes home-reactor-hero{
+  from{transform:translateX(-50%) translateY(-5px) rotate(0deg) scale(.98)}
+  to{transform:translateX(-50%) translateY(5px) rotate(360deg) scale(1.02)}
+}
+
+/* Never allow a collision result to leave the arena looking like a frozen black screen. */
+.result-screen:not([hidden]){
+  display:flex!important;
+  position:absolute;
+  inset:0;
+  z-index:20!important;
+  visibility:visible!important;
+  opacity:1!important;
+  pointer-events:auto;
+  background:radial-gradient(ellipse at 50% 34%,rgba(62,45,112,.97),rgba(8,9,20,.98) 76%)!important;
+}
+@media(max-height:740px) and (max-width:700px){
+  .home-reactor-art{top:15%;width:min(76vw,300px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .home-reactor-art{animation:none}
+}
