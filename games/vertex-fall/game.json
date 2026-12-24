@@ -1,0 +1,83 @@
+{
+  "title": "VERTEX: FALL",
+  "slug": "vertex-fall",
+  "description": "Pilot an unstable energy core through a colossal vertical megastructure. Read rotating cutters, pulse gates and moving shutters; collect shards, chain near-misses and survive deeper sectors.",
+  "genre": "3D Survival Arcade",
+  "tags": [
+    "Arcade",
+    "3D",
+    "Survival",
+    "Vertical Descent",
+    "Sci-Fi",
+    "Daily Challenge",
+    "Touch",
+    "Keyboard"
+  ],
+  "maker": {
+    "name": "Joseph Ombati",
+    "bio": "Creator and game director of VERTEX: FALL.",
+    "url": "https://github.com/Josephy1714",
+    "urlLabel": "GitHub",
+    "email": "ombatijoseph640@gmail.com",
+    "profile": "https://givegigs.com/user/cmwe3dxi20000ij08jbhqk8hx",
+    "profileLabel": "GiveGigs Developer Profile"
+  },
+  "credits": [
+    {
+      "name": "Joseph Ombati",
+      "role": "Creator & Game Director",
+      "avatar": "JO",
+      "primary": true,
+      "url": "https://github.com/Josephy1714",
+      "urlLabel": "GitHub",
+      "email": "ombatijoseph640@gmail.com",
+      "profile": "https://givegigs.com/user/cmwe3dxi20000ij08jbhqk8hx"
+    },
+    {
+      "name": "GiveGigsGames",
+      "role": "Publishing Platform",
+      "avatar": "GG",
+      "primary": false,
+      "url": "https://github.com/Josephy1714/GiveGigsGames",
+      "urlLabel": "Project Repository"
+    }
+  ],
+  "controls": {
+    "keyboard": {
+      "WASD / Arrow Keys": "Steer in the shaft",
+      "Q": "Phase Shield",
+      "E": "Magnet Core",
+      "R": "Time Break",
+      "F": "Overdrive",
+      "P / Escape": "Pause"
+    },
+    "touch": true,
+    "mouse": true
+  },
+  "instructions": "Drag to steer on touch devices. Use WASD or arrow keys on computers. Dodge the machinery, collect energy shards, build a combo and use abilities when the route gets dangerous.",
+  "technical": {
+    "renderer": "WebGL 1",
+    "targetFPS": 60,
+    "responsive": true,
+    "offlineShell": true
+  },
+  "assets": {
+    "external": [],
+    "local": [
+      "index.html",
+      "game.css",
+      "game.js",
+      "manifest.webmanifest",
+      "service-worker.js",
+      "icon.svg"
+    ]
+  },
+  "meta": {
+    "version": "0.1.0",
+    "created": "2026-12-23",
+    "license": "MIT",
+    "status": "pre-release"
+  },
+  "stage": "pre-production",
+  "visible": false
+}
