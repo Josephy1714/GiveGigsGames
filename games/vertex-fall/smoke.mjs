@@ -121,6 +121,9 @@ try {
   await page.evaluate(() => window.__VERTEX_TEST__?.forceSectorClear());
   const afterReplayClear = await page.evaluate(() => JSON.parse(localStorage.getItem("vertexFall.profile.v1") || "{}"));
   if (afterReplayClear.shards !== balanceAfterFirstClear) throw new Error("Sector clear bonus was paid more than once");
+  const collision = await page.evaluate(() => window.__VERTEX_TEST__?.forceCollision());
+  await page.locator("#result-screen").waitFor({state:"visible"});
+  if (!collision || collision.state !== "results" || collision.title !== "GAME FAILED" || collision.homeHidden !== true || collision.resultHidden !== false || !(await page.locator("#result-score").innerText()).trim()) throw new Error("Collision must stop the run on the arena and show GAME FAILED with a final score: " + JSON.stringify(collision));
   await page.reload({waitUntil:"networkidle"});
   if (!(await page.locator("#play-sector").innerText()).includes("CLEARED")) throw new Error("Sector clear state did not survive reload");
   if (errors.length) throw new Error("Browser errors: " + errors.join(" | "));
