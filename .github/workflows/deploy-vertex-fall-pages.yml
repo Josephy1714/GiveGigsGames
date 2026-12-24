@@ -4,10 +4,10 @@ on:
   push:
     branches:
       - main
+      - production/vertex-fall-vertical-slice
     paths:
       - ".github/workflows/deploy-vertex-fall-pages.yml"
       - "games/vertex-fall/**"
-      - "service-worker-cache-refresh"
   workflow_dispatch:
 
 permissions:
