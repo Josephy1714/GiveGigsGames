@@ -5,6 +5,10 @@
 
 Original game concept, gameplay direction, game systems, WebGL renderer implementation, visual direction and product direction.
 
+- Public developer email: [ombatijoseph640@gmail.com](mailto:ombatijoseph640@gmail.com)
+- GiveGigs developer profile: https://givegigs.com/user/cmwe3dxi20000ij08jbhqk8hx
+- GitHub: https://github.com/Josephy1714
+
 ## Publishing platform
 **GiveGigsGames** — distribution and catalogue platform.
 
