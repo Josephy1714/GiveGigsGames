@@ -360,3 +360,13 @@ body{overscroll-behavior:none}
 body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not([hidden])) .arena-controls,body:has(#result-screen:not([hidden])) .arena-controls{display:none!important;pointer-events:none!important}
 #home-screen:not([hidden]) .home-utility-actions{z-index:50!important;pointer-events:auto!important}
 #home-screen:not([hidden]) .home-utility-actions button{position:relative;z-index:51;pointer-events:auto!important;touch-action:manipulation}
+
+
+/* Reference-led home hierarchy: compact pilot strip, visible progress, central core and anchored mode/navigation controls. */
+.mobile-pilot-card{display:grid!important;grid-template-columns:1fr auto;align-items:center;gap:8px 12px;padding:10px 13px 11px!important}
+.mobile-pilot-top{display:flex!important;align-items:center;justify-content:space-between;gap:10px}
+.mobile-pilot-top span{font-size:0!important}
+.mobile-xp-track{display:block!important;grid-column:1/-1;width:100%;height:4px;border-radius:99px;background:#ffffff22;overflow:hidden}
+.mobile-xp-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#9d78ff,#6ef1ec);box-shadow:0 0 10px #6ef1ec88}
+.mobile-pilot-bottom{display:none!important}
+#result-screen:not([hidden]){background:radial-gradient(ellipse at 50% 35%,rgba(57,43,100,.76),rgba(8,9,20,.80) 74%)!important;backdrop-filter:blur(4px)!important}
