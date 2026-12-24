@@ -547,3 +547,17 @@ body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not(
 
 /* Failure/results must win the overlay stack and close hangar drawers before presentation. */
 #result-screen:not([hidden]){z-index:10001!important}
+
+
+/* Keep the result actions compact; do not let flex sizing stretch the buttons across the full panel. */
+#result-screen .primary-button,#result-screen #result-armory{
+  flex:0 0 auto!important;
+  width:min(100%,340px)!important;
+  height:52px!important;
+  min-height:52px!important;
+}
+#result-screen .text-button{
+  flex:0 0 auto!important;
+  height:auto!important;
+  min-height:34px!important;
+}
