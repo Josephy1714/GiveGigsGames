@@ -376,3 +376,7 @@ body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not(
 .home-screen h1{margin:0 0 16px!important}
 .home-screen h1:before{font-size:clamp(30px,8vw,44px)!important;letter-spacing:.14em!important}
 .home-screen h1:after{margin-top:4px!important;font-size:clamp(19px,5vw,27px)!important;letter-spacing:.32em!important}
+
+/* The full-screen arena wrapper is structural only; interactive child surfaces receive all taps. */
+.arena-column{pointer-events:none!important}
+.arena,.arena-controls{pointer-events:auto!important}
