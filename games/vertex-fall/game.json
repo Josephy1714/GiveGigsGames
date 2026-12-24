@@ -17,7 +17,10 @@
     "name": "Joseph Ombati",
     "bio": "Creator and game director of VERTEX: FALL.",
     "url": "https://github.com/Josephy1714",
-    "urlLabel": "GitHub"
+    "urlLabel": "GitHub",
+    "email": "ombatijoseph640@gmail.com",
+    "profile": "https://givegigs.com/user/cmwe3dxi20000ij08jbhqk8hx",
+    "profileLabel": "GiveGigs Developer Profile"
   },
   "credits": [
     {
@@ -26,7 +29,9 @@
       "avatar": "JO",
       "primary": true,
       "url": "https://github.com/Josephy1714",
-      "urlLabel": "GitHub"
+      "urlLabel": "GitHub",
+      "email": "ombatijoseph640@gmail.com",
+      "profile": "https://givegigs.com/user/cmwe3dxi20000ij08jbhqk8hx"
     },
     {
       "name": "GiveGigsGames",
