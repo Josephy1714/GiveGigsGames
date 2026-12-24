@@ -370,3 +370,9 @@ body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not(
 .mobile-xp-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#9d78ff,#6ef1ec);box-shadow:0 0 10px #6ef1ec88}
 .mobile-pilot-bottom{display:none!important}
 #result-screen:not([hidden]){background:radial-gradient(ellipse at 50% 35%,rgba(57,43,100,.76),rgba(8,9,20,.80) 74%)!important;backdrop-filter:blur(4px)!important}
+
+
+/* Keep the title subordinate to the reactor artwork and action buttons, as in a polished mobile-game home screen. */
+.home-screen h1{margin:0 0 16px!important}
+.home-screen h1:before{font-size:clamp(30px,8vw,44px)!important;letter-spacing:.14em!important}
+.home-screen h1:after{margin-top:4px!important;font-size:clamp(19px,5vw,27px)!important;letter-spacing:.32em!important}
