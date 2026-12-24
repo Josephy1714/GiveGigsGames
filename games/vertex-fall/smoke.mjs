@@ -98,6 +98,7 @@ try {
   if (!(await page.locator("#result-score").innerText()).trim()) throw new Error("Completed run did not display a final score");
   await page.locator("#again-button").click();
   await page.locator("#hud").waitFor({state:"visible"});
+  await page.waitForTimeout(3500); // Let the restart countdown finish before pausing.
   await page.locator("#pause-button").click();
   await page.locator("#exit-button").click();
   await page.locator("#home-screen").waitFor({state:"visible"});
