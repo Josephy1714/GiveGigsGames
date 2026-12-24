@@ -348,3 +348,9 @@ body{overscroll-behavior:none}
 @media(prefers-reduced-motion:reduce){
   .home-reactor-art{animation:none}
 }
+
+
+/* Keep pause and failure surfaces above the mobile arena and make their controls tappable. */
+#pause-screen:not([hidden]){z-index:28!important;pointer-events:auto!important}
+#result-screen:not([hidden]){z-index:30!important;pointer-events:auto!important}
+#pause-screen button,#result-screen button{position:relative;z-index:31;pointer-events:auto;touch-action:manipulation}
