@@ -22,6 +22,13 @@ const errors = [];
 page.on("pageerror", e => errors.push(e.message));
 page.on("console", msg => { if (msg.type()==="error") errors.push(msg.text()); });
 try {
+  const hangarPage = await browser.newPage({ viewport:{width:393,height:873}, deviceScaleFactor:1, isMobile:true, hasTouch:true });
+  await hangarPage.addInitScript(() => localStorage.setItem("vertexFall.profile.v1", JSON.stringify({tutorialComplete:true})));
+  await hangarPage.goto("http://127.0.0.1:4173/?test=1", { waitUntil:"networkidle" });
+  await hangarPage.locator("#home-screen").waitFor({state:"visible"});
+  await hangarPage.locator("#vf-loader").waitFor({state:"detached"});
+  await hangarPage.screenshot({path:"vertex-fall-hangar-mobile.png",fullPage:false});
+  await hangarPage.close();
   await page.goto("http://127.0.0.1:4173/?test=1", { waitUntil:"networkidle" });
   await page.locator("#home-screen").waitFor({state:"visible"});
   await page.locator("#vf-loader").waitFor({state:"detached"});
@@ -29,7 +36,6 @@ try {
   await page.locator("#tutorial-dialog").waitFor({state:"visible"});
   await page.locator("#tutorial-start").click();
   await page.waitForTimeout(150);
-  await page.screenshot({path:"vertex-fall-hangar-mobile.png",fullPage:false});
   if (errors.length) throw new Error("First-flight launch errors: " + errors.join(" | "));
   if (await page.locator("#tutorial-dialog").isVisible()) throw new Error("First-flight launch did not close the briefing");
   await page.locator("#hud").waitFor({state:"visible"});
