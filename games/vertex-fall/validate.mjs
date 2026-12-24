@@ -78,7 +78,7 @@ assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
 assert.match(sw, /vertex-fall-shell-v17/, "Service worker cache version must advance when production assets change");
 assert.match(js, /contact=d<\.7/, "Visible player-core radius must register hazard contact");
 assert.match(js, /ui\.result\.style\.zIndex="10001"/, "Collision must explicitly reveal the results screen above the arena");
-assert.match(js, /gameState="results";clearInput\(\);ui\.home\.hidden=true;ui\.hud\.hidden=true;ui\.pause\.hidden=true;ui\.countdown\.hidden=true;/, "The result transition must replace the hangar and all gameplay overlays");
+assert.match(js, /gameState="results";clearInput\(\);\$\("collection-drawer"\)\.hidden=true;document\.querySelectorAll\("dialog\\[open\\]"\)\.forEach\(dialog=>dialog\.close\(\)\);ui\.home\.hidden=true;ui\.hud\.hidden=true;ui\.pause\.hidden=true;ui\.countdown\.hidden=true;/, "The result transition must clear blocking overlays and replace the hangar and gameplay HUD");
 assert.match(js, /function crash\(\)\{if\(invulnerable>0\|\|gameState!=="playing"\)return;revive=false;finish\("collision"\);\}/, "Collision must end the run immediately instead of rewinding the core");
 assert.match(js, /reason==="collision"\?"GAME FAILED"/, "Collision results must be titled GAME FAILED");
 assert.match(smoke, /forceHazardCollision\(hazard\)/, "Mobile smoke test must exercise each real hazard collision path");
