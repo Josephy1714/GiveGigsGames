@@ -25,11 +25,11 @@ try {
   await page.goto("http://127.0.0.1:4173/?test=1", { waitUntil:"networkidle" });
   await page.locator("#home-screen").waitFor({state:"visible"});
   await page.locator("#vf-loader").waitFor({state:"detached"});
-  await page.screenshot({path:"vertex-fall-hangar-mobile.png",fullPage:false});
   if ((await page.locator("body").innerText()).includes("\\n")) throw new Error("Visible escaped newline text found in mobile UI");
   await page.locator("#tutorial-dialog").waitFor({state:"visible"});
   await page.locator("#tutorial-start").click();
   await page.waitForTimeout(150);
+  await page.screenshot({path:"vertex-fall-hangar-mobile.png",fullPage:false});
   if (errors.length) throw new Error("First-flight launch errors: " + errors.join(" | "));
   if (await page.locator("#tutorial-dialog").isVisible()) throw new Error("First-flight launch did not close the briefing");
   await page.locator("#hud").waitFor({state:"visible"});
