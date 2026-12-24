@@ -81,7 +81,11 @@ assert.match(js, /ui\.result\.style\.zIndex="30"/, "Collision must explicitly re
 assert.match(js, /gameState="results";clearInput\(\);ui\.home\.hidden=true;ui\.hud\.hidden=true;ui\.pause\.hidden=true;ui\.countdown\.hidden=true;/, "The result transition must replace the hangar and all gameplay overlays");
 assert.match(js, /function crash\(\)\{if\(invulnerable>0\|\|gameState!=="playing"\)return;revive=false;finish\("collision"\);\}/, "Collision must end the run immediately instead of rewinding the core");
 assert.match(js, /reason==="collision"\?"GAME FAILED"/, "Collision results must be titled GAME FAILED");
-assert.match(smoke, /forceCollision\(\)/, "Mobile smoke test must exercise the collision failure state");
+assert.match(smoke, /forceHazardCollision\(hazard\)/, "Mobile smoke test must exercise each real hazard collision path");
+assert.match(js, /impactFeedback\(kind,shielded=false\)\{impactTime=\.9/, "Every obstacle impact must trigger visible impact feedback before run termination");
+assert.match(js, /ui\.result\.dataset\.reason=reason/, "Result screen must identify collision versus completion for visual treatment");
+assert.match(visualCss, /#result-screen:not\(\[hidden\]\)\{\s*background:radial-gradient\(ellipse at 50% 42%,rgba\(43,34,78,\.40\),rgba\(7,9,20,\.16\) 78%\)/, "Failure results must keep the 3D scene visible beneath the result layer");
+assert.match(visualCss, /#home-screen h1:before,#home-screen h1:after\{content:none!important/, "Mobile home must use real title text rather than generated pseudo-wordmark text");
 assert.match(sw, /"\.\/production\.css"/, "Offline precache must include the production presentation layer");
 assert.match(sw, /"\.\/visual\.css"/, "Offline precache must include the immersive visual layer");
 assert.match(sw, /"\.\/visual\.js"/, "Offline precache must include the loading transition");
