@@ -380,3 +380,166 @@ body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not(
 /* The full-screen arena wrapper is structural only; interactive child surfaces receive all taps. */
 .arena-column{pointer-events:none!important}
 .arena,.arena-controls{pointer-events:auto!important}
+
+
+/* Mobile hangar rebuild: use the reactor as the hero art, then a clear title / play / mode / navigation hierarchy. */
+@media(max-width:700px){
+  #home-screen{
+    justify-content:flex-end!important;
+    align-items:center!important;
+    text-align:center!important;
+    padding:0 13px calc(12px + env(safe-area-inset-bottom))!important;
+    background:linear-gradient(180deg,rgba(7,8,20,.04) 0%,rgba(7,8,20,.03) 36%,rgba(7,8,20,.52) 57%,rgba(7,8,20,.88) 100%)!important;
+  }
+  #home-screen .home-reactor-art{
+    top:5%!important;
+    width:min(68vw,278px)!important;
+    opacity:1!important;
+    filter:drop-shadow(0 0 22px #79eaff77) drop-shadow(0 0 64px #9368ff55)!important;
+  }
+  #home-screen .home-copy{
+    position:relative!important;
+    z-index:4!important;
+    width:min(100%,430px)!important;
+    max-width:430px!important;
+    margin:0 auto!important;
+    padding:14px 13px 10px!important;
+    border:1px solid rgba(190,177,255,.23);
+    border-radius:23px;
+    background:linear-gradient(145deg,rgba(23,20,48,.84),rgba(9,12,29,.88));
+    box-shadow:0 16px 42px #0009,inset 0 1px #ffffff20;
+    backdrop-filter:blur(13px);
+  }
+  #home-screen .mobile-pilot-card{
+    position:fixed!important;
+    top:calc(60px + env(safe-area-inset-top))!important;
+    left:13px!important;
+    right:13px!important;
+    z-index:60!important;
+    min-height:42px;
+    padding:8px 12px!important;
+    border-radius:15px!important;
+    background:linear-gradient(110deg,rgba(42,34,73,.94),rgba(17,20,43,.91))!important;
+    border:1px solid rgba(195,179,255,.34)!important;
+    box-shadow:0 9px 25px #0008,inset 0 1px #ffffff22!important;
+  }
+  #home-screen .home-screen .eyebrow,
+  #home-screen .eyebrow{
+    display:block!important;
+    margin:0 0 7px!important;
+    color:#c4b9ed!important;
+    font:800 7px var(--mono)!important;
+    letter-spacing:.16em!important;
+  }
+  #home-screen h1{
+    margin:0 0 8px!important;
+    color:#fff!important;
+    font:1000 clamp(35px,9.6vw,45px)/.82 var(--display)!important;
+    letter-spacing:.12em!important;
+    text-shadow:0 3px 0 #55447f,0 8px 24px #000b!important;
+  }
+  #home-screen h1:before,#home-screen h1:after{content:none!important;display:none!important}
+  #home-screen h1 em{color:#7af3f3!important;letter-spacing:.28em!important}
+  #home-screen .hero-description{
+    display:block!important;
+    max-width:280px!important;
+    margin:8px auto 12px!important;
+    color:#c2bfd6!important;
+    font-size:9px!important;
+    line-height:1.45!important;
+  }
+  #home-screen .hero-actions{
+    display:grid!important;
+    grid-template-columns:1fr 1fr!important;
+    gap:8px!important;
+    width:100%!important;
+    margin:0!important;
+  }
+  #home-screen .primary-button,#home-screen .secondary-button{
+    min-width:0!important;
+    min-height:49px!important;
+    border-radius:13px!important;
+    box-shadow:0 4px 0 #111127,0 8px 18px #0007,inset 0 1px #ffffff55!important;
+  }
+  #home-screen .primary-button{
+    grid-column:1/-1!important;
+    min-height:53px!important;
+    justify-content:center!important;
+    gap:12px!important;
+    color:#11152a!important;
+    background:linear-gradient(180deg,#d4ff9a,#83e65d 58%,#4cb64d)!important;
+    border:1px solid #e2ffbb!important;
+    font-size:11px!important;
+  }
+  #home-screen .secondary-button{
+    align-items:center!important;
+    justify-content:center!important;
+    gap:3px!important;
+    padding:6px 5px!important;
+    color:#f6f1ff!important;
+    background:linear-gradient(160deg,rgba(67,54,105,.94),rgba(28,27,59,.96))!important;
+    border:1px solid rgba(197,180,255,.36)!important;
+    font-size:9px!important;
+  }
+  #home-screen .secondary-button small{font-size:7px!important;color:#b9b2d5!important}
+  #home-screen .mode-note,#home-screen .home-bottom{display:none!important}
+  #home-screen .home-utility-actions{
+    position:relative!important;
+    inset:auto!important;
+    display:grid!important;
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    gap:3px!important;
+    margin:11px 0 0!important;
+    padding:8px 0 0!important;
+    border:0!important;
+    border-top:1px solid rgba(190,177,255,.17)!important;
+    background:none!important;
+  }
+  #home-screen .home-utility-actions .quiet-button{
+    min-width:0!important;
+    min-height:36px!important;
+    padding:3px 1px!important;
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:3px!important;
+    border:0!important;
+    background:transparent!important;
+    box-shadow:none!important;
+  }
+  #home-screen .home-utility-actions .nav-icon{width:15px!important;height:15px!important;stroke:#a9a0d0!important}
+  #home-screen .home-utility-actions .quiet-button>span{font:800 6px var(--mono)!important;letter-spacing:.08em!important;color:#d9d3ed!important}
+  #home-screen .home-utility-actions .quiet-button small{font-size:6px!important}
+  #home-screen .home-copy{max-height:62vh}
+}
+@media(max-height:740px) and (max-width:700px){
+  #home-screen .home-reactor-art{top:4%!important;width:min(54vw,220px)!important}
+  #home-screen .home-copy{padding:10px 11px 7px!important}
+  #home-screen h1{font-size:34px!important;margin-bottom:5px!important}
+  #home-screen .hero-description{margin:5px auto 8px!important}
+  #home-screen .primary-button{min-height:46px!important}
+  #home-screen .secondary-button{min-height:43px!important}
+  #home-screen .home-utility-actions{margin-top:7px!important;padding-top:5px!important}
+}
+
+/* Collision results must preserve the live 3D shaft behind the failure panel. */
+#result-screen:not([hidden]){
+  background:radial-gradient(ellipse at 50% 42%,rgba(43,34,78,.40),rgba(7,9,20,.16) 78%)!important;
+  backdrop-filter:blur(1px)!important;
+}
+#result-screen[data-reason="collision"]::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:radial-gradient(circle at 50% 43%,rgba(255,104,125,.30),rgba(255,104,125,.08) 23%,transparent 62%);
+  animation:vertex-impact-reveal .72s cubic-bezier(.16,.8,.28,1) both;
+}
+#result-screen:not([hidden])>*{position:relative;z-index:1}
+@keyframes vertex-impact-reveal{
+  0%{opacity:0;transform:scale(.72)}
+  22%{opacity:1}
+  100%{opacity:0;transform:scale(1.16)}
+}
