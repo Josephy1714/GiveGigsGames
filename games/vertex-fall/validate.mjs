@@ -79,6 +79,7 @@ assert.match(sw, /vertex-fall-shell-v18/, "Service worker cache version must adv
 assert.match(js, /contact=d<\.7/, "Visible player-core radius must register hazard contact");
 assert.match(js, /ui\.result\.style\.zIndex="10001"/, "Collision must explicitly reveal the results screen above the arena");
 assert.match(js, /arena\.classList\.add\("has-impact-flash"\)/, "Impact flash state must not reuse the child overlay class on the arena");
+assert.match(js, /ui\.toast\.classList\.remove\("visible"\);ui\.toast\.textContent="";\}/, "Transient notifications must clear before the result screen is presented");
 assert.match(visualCss, /\.arena\.has-impact-flash \.impact-flash/, "Only the child impact layer may fade; the arena must remain fully visible");
 assert.doesNotMatch(visualCss, /\.arena\.impact-flash\s+\.impact-flash/, "Legacy selector must not fade the arena itself");
 assert(js.includes('$("collection-drawer").hidden=true;document.querySelectorAll("dialog[open]").forEach(dialog=>dialog.close());'), "The result transition must close hangar drawers and native modal dialogs");
