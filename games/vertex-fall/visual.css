@@ -569,3 +569,8 @@ body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not(
   -webkit-backdrop-filter:none!important;
   background:linear-gradient(180deg,rgba(12,12,31,.48),rgba(8,9,20,.34))!important;
 }
+
+
+/* Keep pilot metadata legible in the narrow mobile hangar header. */
+#home-screen .mobile-pilot-top>span{white-space:nowrap!important;flex:1 1 auto!important}
+#home-screen .mobile-pilot-top>strong{white-space:nowrap!important;flex:0 0 auto!important;font-size:8px!important;padding:5px 7px!important}
