@@ -50,6 +50,8 @@ assert.match(js, /5\.6\*prefs\.sensitivity/, "Steering sensitivity must affect k
 assert.match(js, /if\(haptics&&navigator\.vibrate\)/, "Haptic feedback must respect its setting");
 assert.match(js, /write\(SETTINGS,prefs\)/, "Flight settings must persist locally");
 assert.match(js, /function openSettings\(\)\{if\(gameState==="playing"\)pause\(\);else if\(gameState==="countdown"\)/, "Opening settings during a run must pause gameplay safely");
+assert.match(js, /Visible descent guide: the same centre lane remains readable in the hangar and during a run/, "The visible descent lane must be rendered in both hangar and gameplay");
+assert.match(js, /idle=gameState==="menu"/, "The live reactor core must remain rendered and rotating in the hangar");
 assert.match(js, /const read=\(k,f\)=>[\s\S]*?const prefs=Object\.assign\(\{sound:true,haptics:true,sensitivity:1\},read\(SETTINGS,\{\}\)\)/, "Settings must load only after the storage helper is initialized");
 assert.match(js, /tutorialComplete=true;save\(\)/, "Tutorial completion must persist across launches");
 assert.match(js, /play-sector.*startRun\("sector01"\)/, "Authored Sector 01 must remain available as a distinct training run");
@@ -75,7 +77,7 @@ assert.match(js, /profile\.modeRecords\.daily=\{bestScore:0,bestDistance:0\}/, "
 assert.doesNotMatch(css, /fonts\.googleapis\.com/, "First boot must not depend on a third-party font request");
 assert.match(manifest, /"display"\s*:\s*"standalone"/, "PWA should launch in standalone display mode");
 assert.match(sw, /APP_FILES/, "Offline shell must define its precache list");
-assert.match(sw, /vertex-fall-shell-v18/, "Service worker cache version must advance when production assets change");
+assert.match(sw, /vertex-fall-shell-v19/, "Service worker cache version must advance when production assets change");
 assert.match(js, /contact=d<\.7/, "Visible player-core radius must register hazard contact");
 assert.match(js, /ui\.result\.style\.zIndex="10001"/, "Collision must explicitly reveal the results screen above the arena");
 assert.match(js, /arena\.classList\.add\("has-impact-flash"\)/, "Impact flash state must not reuse the child overlay class on the arena");
