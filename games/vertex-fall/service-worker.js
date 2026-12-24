@@ -1,4 +1,4 @@
-const CACHE_NAME = "vertex-fall-shell-v15";
+const CACHE_NAME = "vertex-fall-shell-v16";
 const APP_FILES = ["./", "./index.html", "./game.css", "./production.css", "./visual.css", "./visual.js", "./game.js", "./art/reactor-core.svg", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
