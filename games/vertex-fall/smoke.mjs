@@ -120,7 +120,7 @@ try {
   const balanceAfterFirstClear = afterFirstClear.shards;
   await page.evaluate(() => window.__VERTEX_TEST__?.forceSectorClear());
   const afterReplayClear = await page.evaluate(() => JSON.parse(localStorage.getItem("vertexFall.profile.v1") || "{}"));
-  if (afterReplayClear.shards !== balanceAfterFirstClear) throw new Error("Sector clear bonus was paid more than once");
+  if (afterReplayClear.shards !== balanceAfterFirstClear + 3) throw new Error("Sector clear bonus was paid more than once (the replay should award only its normal 3 collected shards)");
   const collision = await page.evaluate(() => window.__VERTEX_TEST__?.forceCollision());
   await page.locator("#result-screen").waitFor({state:"visible"});
   if (!collision || collision.state !== "results" || collision.title !== "GAME FAILED" || collision.homeHidden !== true || collision.resultHidden !== false || !(await page.locator("#result-score").innerText()).trim()) throw new Error("Collision must stop the run on the arena and show GAME FAILED with a final score: " + JSON.stringify(collision));
