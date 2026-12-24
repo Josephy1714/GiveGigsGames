@@ -42,3 +42,4 @@ jobs:
           path: |
             games/vertex-fall/sector-01-mobile-smoke.png
             games/vertex-fall/vertex-fall-collision-mobile.png
+            games/vertex-fall/vertex-fall-hangar-mobile.png
