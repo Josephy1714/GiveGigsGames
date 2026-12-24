@@ -584,3 +584,16 @@ body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not(
   #home-screen .mobile-pilot-top>span:after{content:"LVL 01";font:800 9px var(--mono)!important;color:#f5f1ff!important;letter-spacing:.1em!important}
   #home-screen .mobile-pilot-top>strong{flex:0 0 auto!important;font-size:8px!important;padding:5px 7px!important;white-space:nowrap!important}
 }
+
+
+/* Hangar uses the actual WebGL reactor and its live descent lane, not a decorative stand-in. */
+#home-screen .home-reactor-art{display:none!important}
+#home-screen{background:linear-gradient(90deg,rgba(5,10,15,.84),rgba(5,10,15,.38) 56%,rgba(5,10,15,.08))}
+#home-screen .home-copy{background:linear-gradient(145deg,rgba(13,18,37,.76),rgba(8,12,25,.78))}
+#countdown{background:radial-gradient(circle at 50% 50%,rgba(34,217,206,.13),rgba(3,7,10,.34) 48%,rgba(3,7,10,.12))}
+#countdown span{font-size:clamp(96px,22vw,148px);font-weight:1000;letter-spacing:.04em;color:#eaffff;text-shadow:0 0 8px #dfffff,0 0 30px rgba(82,255,237,.9),0 0 72px rgba(82,255,237,.42);animation:vertex-count-pop .72s cubic-bezier(.18,.8,.24,1) both}
+@keyframes vertex-count-pop{0%{opacity:0;transform:scale(1.55)}18%{opacity:1}78%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.86)}}
+@media(max-width:700px){
+ #home-screen{background:linear-gradient(180deg,rgba(7,8,20,.02) 0%,rgba(7,8,20,.02) 40%,rgba(7,8,20,.40) 57%,rgba(7,8,20,.88) 100%)!important}
+ #home-screen .home-copy{background:linear-gradient(145deg,rgba(23,20,48,.78),rgba(9,12,29,.84))!important}
+}
