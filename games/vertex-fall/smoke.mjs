@@ -121,9 +121,13 @@ try {
   await page.evaluate(() => window.__VERTEX_TEST__?.forceSectorClear());
   const afterReplayClear = await page.evaluate(() => JSON.parse(localStorage.getItem("vertexFall.profile.v1") || "{}"));
   if (afterReplayClear.shards !== balanceAfterFirstClear + 3) throw new Error("Sector clear bonus was paid more than once (the replay should award only its normal 3 collected shards)");
-  const collision = await page.evaluate(() => window.__VERTEX_TEST__?.forceCollision());
-  await page.locator("#result-screen").waitFor({state:"visible"});
-  if (!collision || collision.state !== "results" || collision.title !== "GAME FAILED" || collision.homeHidden !== true || collision.resultHidden !== false || !(await page.locator("#result-score").innerText()).trim()) throw new Error("Collision must stop the run on the arena and show GAME FAILED with a final score: " + JSON.stringify(collision));
+  for (const kind of ["gate","shutter","sweeper"]) {
+    const collision = await page.evaluate((hazard) => window.__VERTEX_TEST__?.forceHazardCollision(hazard), kind);
+    await page.locator("#result-screen").waitFor({state:"visible"});
+    const visual = await page.locator("#result-screen").evaluate(el => ({background:getComputedStyle(el).backgroundImage,blur:getComputedStyle(el).backdropFilter,canvas:getComputedStyle(document.querySelector("#game-canvas")).display,width:document.querySelector("#game-canvas").width}));
+    if (!collision || collision.state !== "results" || collision.title !== "GAME FAILED" || collision.homeHidden !== true || collision.resultHidden !== false || collision.impact !== kind || collision.reason !== "collision" || !collision.score || !collision.canvasWidth || visual.canvas === "none" || !visual.background.includes("rgba(43, 34, 78")) throw new Error("Real " + kind + " collision did not produce a visible failure state over the running 3D arena: " + JSON.stringify({collision,visual}));
+    if (kind === "sweeper") await page.screenshot({path:"vertex-fall-collision-mobile.png",fullPage:false});
+  }
   await page.reload({waitUntil:"networkidle"});
   if (!(await page.locator("#play-sector").innerText()).includes("CLEARED")) throw new Error("Sector clear state did not survive reload");
   if (errors.length) throw new Error("Browser errors: " + errors.join(" | "));
