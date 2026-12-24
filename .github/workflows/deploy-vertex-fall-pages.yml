@@ -1,4 +1,5 @@
 name: Deploy VERTEX FALL and Asset Hub to GitHub Pages
+# Rebuild after reactor hero, hazard collision, and results-screen fixes.
 
 on:
   push:
