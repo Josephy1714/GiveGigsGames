@@ -1,5 +1,5 @@
 name: Deploy VERTEX FALL and Asset Hub to GitHub Pages
-# Rebuild after reactor hero, hazard collision, and results-screen fixes.
+# Rebuild latest VERTEX FALL client bundle with service-worker cache v15.
 
 on:
   push:
