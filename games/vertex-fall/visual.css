@@ -624,7 +624,7 @@ body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not(
   #home-screen .home-piggy b{grid-row:span 2;font-size:21px}
   #home-screen .home-piggy span{font:900 6px var(--mono)}
   #home-screen .home-piggy strong{font:1000 8px var(--mono)}
-  #home-screen .settings-fab{top:calc(10px + env(safe-area-inset-top))!important;right:10px!important;bottom:auto!important;z-index:70!important;width:40px!important;height:40px!important;border:1px solid #fff4!important;border-radius:13px!important;background:linear-gradient(145deg,#e7f2ff,#829bc6)!important;box-shadow:0 4px 0 #354b73!important;color:#233a63!important}
+  .arena > .settings-fab{position:absolute!important;top:calc(10px + env(safe-area-inset-top))!important;right:10px!important;bottom:auto!important;left:auto!important;z-index:70!important;width:40px!important;height:40px!important;border:1px solid #fff4!important;border-radius:13px!important;background:linear-gradient(145deg,#e7f2ff,#829bc6)!important;box-shadow:0 4px 0 #354b73!important;color:#233a63!important}
   #home-screen .home-reactor-art{display:none!important}
   #home-screen .home-copy{width:min(100%,360px)!important;max-width:360px!important;margin:0 auto!important;padding:11px 11px 8px!important;border:1px solid #ffffff3b!important;border-radius:20px!important;background:linear-gradient(145deg,rgba(17,31,57,.84),rgba(8,15,31,.9))!important;box-shadow:0 12px 30px #0008!important;backdrop-filter:blur(9px)!important}
   #home-screen .eyebrow{display:none!important}
