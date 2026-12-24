@@ -289,13 +289,13 @@ body{overscroll-behavior:none}
 .developer-meta strong{color:#f7d78a}
 .developer-credit{font-size:10px!important;line-height:1.55!important;color:#a8a3c1!important}
 .impact-flash{position:absolute;inset:0;z-index:14;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,#fff8,transparent 42%);mix-blend-mode:screen}
-.arena.impact-flash .impact-flash{animation:impact-overlay .42s cubic-bezier(.15,.75,.25,1)}
+.arena.has-impact-flash .impact-flash{animation:impact-overlay .42s cubic-bezier(.15,.75,.25,1)}
 .arena[data-impact="gate"] .impact-flash{background:radial-gradient(circle at 50% 50%,#ffd08c88,transparent 58%)}
 .arena[data-impact="shutter"] .impact-flash{background:radial-gradient(circle at 50% 50%,#c7a0ff99,transparent 58%)}
 .arena[data-impact="sweeper"] .impact-flash{background:radial-gradient(circle at 50% 50%,#ff667799,transparent 58%)}
 .arena[data-impact="shield"] .impact-flash{background:radial-gradient(circle at 50% 50%,#72f4ffbb,transparent 62%)}
 @keyframes impact-overlay{0%{opacity:0;transform:scale(1)}18%{opacity:1}100%{opacity:0;transform:scale(1.025)}}
-@media(prefers-reduced-motion:reduce){.arena.impact-flash .impact-flash{animation:none;opacity:.35}}
+@media(prefers-reduced-motion:reduce){.arena.has-impact-flash .impact-flash{animation:none;opacity:.35}}
 
 .result-reward-strip{width:min(100%,360px);display:flex;align-items:center;justify-content:space-between;gap:10px;margin:7px 0 10px;padding:11px 13px;border:1px solid #b9a7ff44;border-radius:14px;background:linear-gradient(110deg,#292442,#17172c);box-shadow:inset 0 1px #ffffff18}
 .result-reward-strip>span{font:900 8px var(--mono);letter-spacing:.1em;color:#b5afd0}
