@@ -35,7 +35,14 @@ try {
   if ((await page.locator("body").innerText()).includes("\\n")) throw new Error("Visible escaped newline text found in mobile UI");
   await page.locator("#tutorial-dialog").waitFor({state:"visible"});
   await page.locator("#tutorial-start").click();
-  await page.waitForTimeout(150);
+  await page.locator("#countdown").waitFor({state:"visible"});
+  if ((await page.locator("#countdown span").innerText()).trim() !== "3") throw new Error("Launch countdown must begin at 3");
+  await page.waitForTimeout(1050);
+  if ((await page.locator("#countdown span").innerText()).trim() !== "2") throw new Error("Launch countdown must advance to 2");
+  await page.waitForTimeout(1000);
+  if ((await page.locator("#countdown span").innerText()).trim() !== "1") throw new Error("Launch countdown must advance to 1");
+  await page.waitForTimeout(1050);
+  await page.locator("#countdown").waitFor({state:"hidden"});
   if (errors.length) throw new Error("First-flight launch errors: " + errors.join(" | "));
   if (await page.locator("#tutorial-dialog").isVisible()) throw new Error("First-flight launch did not close the briefing");
   await page.locator("#hud").waitFor({state:"visible"});
