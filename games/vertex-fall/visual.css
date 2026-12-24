@@ -354,3 +354,9 @@ body{overscroll-behavior:none}
 #pause-screen:not([hidden]){z-index:28!important;pointer-events:auto!important}
 #result-screen:not([hidden]){z-index:30!important;pointer-events:auto!important}
 #pause-screen button,#result-screen button{position:relative;z-index:31;pointer-events:auto;touch-action:manipulation}
+
+
+/* Home, pause and failure screens own the touch layer; gameplay abilities must not cover their navigation. */
+body:has(#home-screen:not([hidden])) .arena-controls,body:has(#pause-screen:not([hidden])) .arena-controls,body:has(#result-screen:not([hidden])) .arena-controls{display:none!important;pointer-events:none!important}
+#home-screen:not([hidden]) .home-utility-actions{z-index:50!important;pointer-events:auto!important}
+#home-screen:not([hidden]) .home-utility-actions button{position:relative;z-index:51;pointer-events:auto!important;touch-action:manipulation}
