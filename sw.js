@@ -1,6 +1,6 @@
 const enabled = true;
 const prefix = "givegigs-pwa-";
-const version = prefix + "v1-";
+const version = prefix + "v2-";
 const shell = version + "shell";
 const pages = version + "pages";
 const art = version + "art";
