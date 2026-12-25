@@ -61,7 +61,8 @@ try {
     await route.fulfill({ path: path.join(rootDir, "_discovery", "collections", id + ".html") });
   });
   await page.goto(`${baseUrl}/index.html#all-games`);
-  await page.waitForFunction(() => document.querySelectorAll("#game-grid .game-card").length === 30);
+  const expectedCanonicalGames = games.filter((game) => !game.hiddenFromCatalog && game.shelf !== "hidden" && game.shelf !== "lab").length;
+  await page.waitForFunction((expected) => document.querySelectorAll("#game-grid .game-card").length === expected, expectedCanonicalGames);
   assert.match(await page.locator("#daily-game-status").textContent(), /2-day streak/);
   assert.equal(await page.locator("#daily-game-play").getAttribute("href"), daily.href(daily.challenge(today)));
   await page.getByRole("button", { name: "View passport" }).click();
