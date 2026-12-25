@@ -626,20 +626,14 @@
     const bySlug = new Map(games.map((game) => [game.slug, game]));
     const recent = state.recent.map((slug) => bySlug.get(slug)).filter(Boolean).slice(0, 8);
     const favorites = games.filter((game) => state.favorites.has(game.slug)).slice(0, 8);
-    const eligibleInProgress = games.filter(
-      (game) => game.shelf === "canonical" && game.status === "preview"
-    );
-    const originalEight = eligibleInProgress
-      .filter((game) => game.slug !== "semester-survival-3d-playable")
-      .slice(0, 8);
-    const semesterSurvival = eligibleInProgress.find(
-      (game) => game.slug === "semester-survival-3d-playable"
-    );
-    const inProgress = [
-      ...originalEight.slice(0, 2),
-      ...(semesterSurvival ? [semesterSurvival] : []),
-      ...originalEight.slice(2),
-    ].slice(0, 9);
+    const inProgress = games
+      .filter((game) => game.shelf === "canonical" && game.status === "preview")
+      .sort((a, b) => {
+        const updated = Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || "");
+        return (Number.isFinite(updated) ? updated : 0) ||
+          String(a.title || a.slug).localeCompare(String(b.title || b.slug));
+      })
+      .slice(0, 9);
 
     const fill = (key, list, note) => {
       const hasItems = list.length > 0;
@@ -1263,14 +1257,22 @@
     count.textContent = "Loading catalog…";
 
     try {
-      let catalog = null;
-      if (location.protocol === "http:" || location.protocol === "https:") {
-        try {
-          const response = await fetch("/games/catalog.json", { cache: "no-store" });
-          if (response.ok) catalog = await response.json();
-        } catch {}
+      // Prefer the bundled catalog: it ships with this page and avoids a
+      // failing or stale JSON response replacing a valid offline catalog.
+      let catalog = window.GIVEGIGSGAMES_CATALOG;
+      if (!catalog || !Array.isArray(catalog.games)) {
+        if (location.protocol === "http:" || location.protocol === "https:") {
+          try {
+            const response = await fetch("/games/catalog.json", { cache: "no-store" });
+            if (response.ok) {
+              const remoteCatalog = await response.json();
+              if (remoteCatalog && Array.isArray(remoteCatalog.games)) catalog = remoteCatalog;
+            }
+          } catch (catalogError) {
+            console.warn("[GiveGigsGames] Remote catalog unavailable; using bundled data.", catalogError);
+          }
+        }
       }
-      if (!catalog) catalog = window.GIVEGIGSGAMES_CATALOG;
       if (!catalog || !Array.isArray(catalog.games)) throw new Error("Catalog data is missing.");
       games = catalog.games.filter((game) => !game.hiddenFromCatalog && game.shelf !== "hidden");
       loaded = true;
