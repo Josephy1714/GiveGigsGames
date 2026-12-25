@@ -63,6 +63,10 @@ try {
   await page.goto(`${baseUrl}/index.html#all-games`);
   const expectedCanonicalGames = games.filter((game) => !game.hiddenFromCatalog && game.shelf !== "hidden" && game.shelf !== "lab").length;
   await page.waitForFunction((expected) => document.querySelectorAll("#game-grid .game-card").length === expected, expectedCanonicalGames);
+  const expectedPreviewBuilds = games.filter((game) => !game.hiddenFromCatalog && game.shelf === "canonical" && game.status === "preview").length;
+  await page.waitForFunction((expected) => document.querySelectorAll("#row-new .game-card").length === expected, expectedPreviewBuilds);
+  assert.equal(await page.locator("#row-new .game-card").first().getAttribute("data-slug"), "vertex-fall", "VERTEX: FALL must lead New and in progress");
+  assert.equal(await page.locator("#row-new .game-card[data-slug=\"vertex-fall\"]").count(), 1);
   assert.match(await page.locator("#daily-game-status").textContent(), /2-day streak/);
   assert.equal(await page.locator("#daily-game-play").getAttribute("href"), daily.href(daily.challenge(today)));
   await page.getByRole("button", { name: "View passport" }).click();
