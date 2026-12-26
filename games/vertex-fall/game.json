@@ -78,6 +78,6 @@
     "license": "MIT",
     "status": "pre-release"
   },
-  "stage": "pre-production",
-  "visible": false
+  "stage": "preview",
+  "visible": true
 }
