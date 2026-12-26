@@ -1289,11 +1289,13 @@
         handleHash(false);
       }
       document.documentElement.classList.remove("is-booting");
-    } catch {
-      count.textContent = "";
+    } catch (catalogError) {
+      console.error("[GiveGigsGames] Catalog initialization failed:", catalogError);
+      count.textContent = "Catalog unavailable";
       grid.innerHTML = "";
       grid.setAttribute("aria-busy", "false");
       error.hidden = false;
+      error.textContent = `Games could not load. Check your connection and retry. ${catalogError?.message || "Unknown catalog error"}`;
       document.documentElement.classList.remove("is-booting");
     }
   }
