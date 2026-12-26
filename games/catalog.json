@@ -2716,7 +2716,14 @@
       "runtimeType": "static",
       "status": "preview",
       "shelf": "canonical",
-      "updatedAt": "2026-12-25T15:37:46.000Z"
+      "updatedAt": "2026-12-25T15:37:46.000Z",
+      "sessionMinutes": 3,
+      "moods": [
+        "intense",
+        "arcade"
+      ],
+      "emoji": "⚡",
+      "capsule": "vertex-fall/art/reactor-core.svg"
     }
   ]
 }
